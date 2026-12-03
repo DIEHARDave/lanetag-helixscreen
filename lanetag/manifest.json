@@ -1,0 +1,43 @@
+{
+  "id": "lanetag",
+  "name": "LaneTag",
+  "version": "0.1.0",
+  "author": "DIEHARDave",
+  "description": "Screen for LaneTag: the spool tag reader of LaneTag for Klipper on this printer, or a LaneTag Station Wi-Fi on the network. Shows the last tag, reads again, sends a tag to a slot, adds spools to Spoolman, and runs the station's scale.",
+  "helix_version": ">=1.1.0",
+  "permissions": ["gcode", "http"],
+  "memory_mb": 2,
+  "icons": {
+    "lanetag__logo": {"src": "icons/logo.png", "fallback": "nfc_variant"},
+    "lanetag__tag": {"src": "icons/tag.png", "fallback": "nfc_variant"},
+    "lanetag__station": {"src": "icons/station.png", "fallback": "wifi"}
+  },
+  "widgets": [
+    {
+      "id": "lanetag__tile",
+      "name": "LaneTag",
+      "component": "lanetag__tile",
+      "icon": "lanetag__logo",
+      "description": "Last scanned spool tag and the reader state; tap for the LaneTag page",
+      "colspan": 2,
+      "rowspan": 1,
+      "max_colspan": 4,
+      "max_rowspan": 2
+    }
+  ],
+  "settings": [
+    {"key": "source", "type": "enum", "label": "Source", "options": ["Auto", "LaneTag for Klipper", "Station Wi-Fi"], "default": "Auto"},
+    {"key": "station_host", "type": "string", "label": "Station Wi-Fi address (IP or name)", "default": ""},
+    {"key": "station_password", "type": "string", "label": "Station web password (if set)", "default": ""},
+    {"key": "station_printer", "type": "int", "label": "Station printer (0 = its active one)", "min": 0, "max": 8, "default": 0},
+    {"key": "poll_seconds", "type": "int", "label": "Station refresh (seconds)", "min": 1, "max": 30, "default": 2},
+    {"key": "toast_on_scan", "type": "bool", "label": "Show a notice on each scan", "default": true},
+    {"key": "open_on_scan", "type": "bool", "label": "Open the page when the station waits for a slot", "default": true},
+    {"key": "open_now", "type": "action", "label": "Open the LaneTag page", "callback": "lanetag__open"}
+  ],
+  "menu_items": [
+    {"id": "assign", "menu": "filament_slot", "label": "Send last tag here", "icon": "nfc_variant",
+     "handler": "assign_here", "check": "can_assign_here"},
+    {"id": "rescan", "menu": "tile", "label": "Read the tag again", "icon": "refresh", "handler": "rescan"}
+  ]
+}

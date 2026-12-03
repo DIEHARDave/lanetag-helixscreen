@@ -1,0 +1,213 @@
+<?xml version="1.0"?>
+<component>
+  <!-- The LaneTag page (full-screen overlay).
+       Cards: where the tags come from and the reader state; the last tag
+       with its actions; the station's printer slots (station mode); the
+       station's scale (when it has one).
+       An object takes at most one bind_flag rule: where two conditions
+       apply, the outer container carries one and the object the other. -->
+  <consts>
+    <px name="lanetag__swatch_sm_micro" value="22"/>
+    <px name="lanetag__swatch_sm_tiny" value="24"/>
+    <px name="lanetag__swatch_sm_small" value="28"/>
+    <px name="lanetag__swatch_sm_medium" value="34"/>
+    <px name="lanetag__swatch_sm_large" value="40"/>
+    <px name="lanetag__swatch_lg_micro" value="40"/>
+    <px name="lanetag__swatch_lg_tiny" value="44"/>
+    <px name="lanetag__swatch_lg_small" value="52"/>
+    <px name="lanetag__swatch_lg_medium" value="64"/>
+    <px name="lanetag__swatch_lg_large" value="76"/>
+    <px name="lanetag__table_h_micro" value="120"/>
+    <px name="lanetag__table_h_tiny" value="130"/>
+    <px name="lanetag__table_h_small" value="160"/>
+    <px name="lanetag__table_h_medium" value="200"/>
+    <px name="lanetag__table_h_large" value="240"/>
+  </consts>
+  <view extends="overlay_panel" title="LaneTag" bg_color="#card_bg">
+    <lv_obj name="lanetag__page_content"
+            width="100%" flex_grow="1" style_pad_all="#space_md" style_pad_gap="#space_sm" flex_flow="column"
+            scrollable="true">
+
+      <!-- Source and reader -->
+      <ui_card name="lanetag__source_card"
+               width="100%" height="content" flex_flow="row" style_pad_all="#space_sm" style_pad_gap="#space_sm"
+               style_flex_cross_place="center">
+        <lv_obj name="lanetag__source_icons"
+                width="content" height="content" style_pad_all="0" style_bg_opa="0" style_border_width="0"
+                scrollable="false">
+          <icon name="lanetag__src_printer" src="lanetag__logo" size="md" variant="secondary">
+            <bind_flag_if_eq subject="lanetag__mode" flag="hidden" ref_value="2"/>
+          </icon>
+          <icon name="lanetag__src_station" src="lanetag__station" size="md" variant="secondary">
+            <bind_flag_if_not_eq subject="lanetag__mode" flag="hidden" ref_value="2"/>
+          </icon>
+        </lv_obj>
+        <lv_obj name="lanetag__source_text"
+                height="content" flex_grow="1" flex_flow="column" style_pad_all="0" style_pad_gap="0"
+                style_bg_opa="0" style_border_width="0" scrollable="false">
+          <lv_label name="lanetag__source_line"
+                    width="100%" bind_text="lanetag__source" long_mode="wrap" style_text_font="#font_body"
+                    style_text_color="#text"/>
+          <lv_obj name="lanetag__reader_row"
+                  width="100%" height="content" flex_flow="row" style_pad_all="0" style_pad_gap="#space_xxs"
+                  style_flex_cross_place="center" style_bg_opa="0" style_border_width="0" scrollable="false">
+            <icon name="lanetag__reader_ok_icon" src="check_circle" size="xs" variant="success">
+              <bind_flag_if_not_eq subject="lanetag__reader_ok" flag="hidden" ref_value="1"/>
+            </icon>
+            <icon name="lanetag__reader_bad_icon" src="alert_circle" size="xs" variant="warning">
+              <bind_flag_if_not_eq subject="lanetag__reader_ok" flag="hidden" ref_value="2"/>
+            </icon>
+            <lv_label name="lanetag__reader_line"
+                      flex_grow="1" bind_text="lanetag__reader" long_mode="wrap" style_text_font="#font_small"
+                      style_text_color="#text_muted"/>
+          </lv_obj>
+          <lv_label name="lanetag__error_line"
+                    width="100%" bind_text="lanetag__error" long_mode="wrap" style_text_font="#font_xs"
+                    style_text_color="#warning">
+            <bind_flag_if_eq subject="lanetag__has_error" flag="hidden" ref_value="0"/>
+          </lv_label>
+        </lv_obj>
+      </ui_card>
+
+      <!-- The last tag; hidden until a source is found -->
+      <lv_obj name="lanetag__tag_wrap"
+              width="100%" height="content" style_pad_all="0" style_bg_opa="0" style_border_width="0"
+              scrollable="false">
+        <bind_flag_if_eq subject="lanetag__mode" flag="hidden" ref_value="0"/>
+        <ui_card name="lanetag__tag_card"
+                 width="100%" height="content" flex_flow="column" style_pad_all="#space_sm"
+                 style_pad_gap="#space_sm">
+          <lv_obj name="lanetag__tag_row"
+                  width="100%" height="content" flex_flow="row" style_pad_all="0" style_pad_gap="#space_sm"
+                  style_flex_cross_place="center" style_bg_opa="0" style_border_width="0" scrollable="false">
+            <lv_obj name="lanetag__tag_swatch_box"
+                    width="#lanetag__swatch_lg" height="#lanetag__swatch_lg" style_pad_all="0" style_bg_opa="0"
+                    style_border_width="0" scrollable="false">
+              <lanetag__swatch/>
+            </lv_obj>
+            <lv_obj name="lanetag__tag_text"
+                    height="content" flex_grow="1" flex_flow="column" style_pad_all="0" style_pad_gap="0"
+                    style_bg_opa="0" style_border_width="0" scrollable="false">
+              <lv_label name="lanetag__tag_title"
+                        width="100%" bind_text="lanetag__title" long_mode="wrap" style_text_font="#font_heading"
+                        style_text_color="#text"/>
+              <lv_label name="lanetag__tag_detail"
+                        width="100%" bind_text="lanetag__detail" long_mode="wrap" style_text_font="#font_small"
+                        style_text_color="#text_muted"/>
+              <lv_label name="lanetag__tag_status"
+                        width="100%" bind_text="lanetag__status" long_mode="wrap" style_text_font="#font_small"
+                        style_text_color="#primary"/>
+              <lv_label name="lanetag__tag_uid"
+                        width="100%" bind_text="lanetag__uid" long_mode="dots" style_text_font="#font_xs"
+                        style_text_color="#text_muted"/>
+            </lv_obj>
+          </lv_obj>
+
+          <!-- Actions -->
+          <lv_obj name="lanetag__actions"
+                  width="100%" height="content" flex_flow="row_wrap" style_pad_all="0" style_pad_gap="#space_xs"
+                  style_bg_opa="0" style_border_width="0" scrollable="false">
+            <lv_button name="lanetag__btn_rescan" width="content" height="content" style_pad_all="#space_xs">
+              <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__rescan"/>
+              <lv_label text="Read again" style_text_font="#font_small" style_text_color="#text"/>
+            </lv_button>
+            <lv_obj name="lanetag__pick_wrap"
+                    width="content" height="content" style_pad_all="0" style_bg_opa="0" style_border_width="0"
+                    scrollable="false">
+              <bind_flag_if_eq subject="lanetag__has_last" flag="hidden" ref_value="0"/>
+              <lv_button name="lanetag__btn_pick" width="content" height="content" style_pad_all="#space_xs">
+                <bind_flag_if_eq subject="lanetag__mode" flag="hidden" ref_value="2"/>
+                <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__pick_slot"/>
+                <lv_label text="Pick a slot" style_text_font="#font_small" style_text_color="#text"/>
+              </lv_button>
+            </lv_obj>
+            <lv_button name="lanetag__btn_cancel" width="content" height="content" style_pad_all="#space_xs">
+              <bind_flag_if_eq subject="lanetag__waiting" flag="hidden" ref_value="0"/>
+              <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__cancel"/>
+              <lv_label text="Cancel" style_text_font="#font_small" style_text_color="#text"/>
+            </lv_button>
+            <!-- LaneTag for Klipper only -->
+            <lv_obj name="lanetag__printer_actions"
+                    width="content" height="content" flex_flow="row_wrap" style_pad_all="0"
+                    style_pad_gap="#space_xs" style_bg_opa="0" style_border_width="0" scrollable="false">
+              <bind_flag_if_not_eq subject="lanetag__mode" flag="hidden" ref_value="1"/>
+              <lv_button name="lanetag__btn_spool" width="content" height="content" style_pad_all="#space_xs">
+                <bind_flag_if_eq subject="lanetag__can_spool" flag="hidden" ref_value="0"/>
+                <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__create_spool"/>
+                <lv_label text="Add to Spoolman" style_text_font="#font_small" style_text_color="#text"/>
+              </lv_button>
+              <lv_button name="lanetag__btn_qr" width="content" height="content" style_pad_all="#space_xs">
+                <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__qr"/>
+                <lv_label name="lanetag__btn_qr_label"
+                          bind_text="lanetag__qr_label" style_text_font="#font_small" style_text_color="#text"/>
+              </lv_button>
+              <lv_button name="lanetag__btn_enable" width="content" height="content" style_pad_all="#space_xs">
+                <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__toggle_enabled"/>
+                <lv_label name="lanetag__btn_enable_label"
+                          bind_text="lanetag__enable_label" style_text_font="#font_small" style_text_color="#text"/>
+              </lv_button>
+            </lv_obj>
+            <!-- Station Wi-Fi only -->
+            <lv_obj name="lanetag__station_actions"
+                    width="content" height="content" style_pad_all="0" style_bg_opa="0" style_border_width="0"
+                    scrollable="false">
+              <bind_flag_if_not_eq subject="lanetag__mode" flag="hidden" ref_value="2"/>
+              <lv_button name="lanetag__btn_resend" width="content" height="content" style_pad_all="#space_xs">
+                <bind_flag_if_eq subject="lanetag__has_last" flag="hidden" ref_value="0"/>
+                <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__resend"/>
+                <lv_label text="Send again" style_text_font="#font_small" style_text_color="#text"/>
+              </lv_button>
+            </lv_obj>
+          </lv_obj>
+        </ui_card>
+      </lv_obj>
+
+      <!-- Station Wi-Fi: the target printer's slots -->
+      <lv_obj name="lanetag__slots_wrap"
+              width="100%" height="content" style_pad_all="0" style_bg_opa="0" style_border_width="0"
+              scrollable="false">
+        <bind_flag_if_not_eq subject="lanetag__mode" flag="hidden" ref_value="2"/>
+        <ui_card name="lanetag__slots_card"
+                 width="100%" height="content" flex_flow="column" style_pad_all="#space_sm"
+                 style_pad_gap="#space_xs">
+          <lv_obj name="lanetag__slots_head"
+                  width="100%" height="content" flex_flow="row" style_pad_all="0" style_pad_gap="#space_sm"
+                  style_flex_cross_place="center" style_bg_opa="0" style_border_width="0" scrollable="false">
+            <lv_label name="lanetag__slots_note"
+                      flex_grow="1" bind_text="lanetag__slots_note" long_mode="wrap" style_text_font="#font_small"
+                      style_text_color="#text_muted"/>
+            <lv_button name="lanetag__btn_slots" width="content" height="content" style_pad_all="#space_xs">
+              <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__pick_slot"/>
+              <lv_label text="Refresh" style_text_font="#font_small" style_text_color="#text"/>
+            </lv_button>
+          </lv_obj>
+          <plugin_table name="lanetag__slots" width="100%" height="#lanetag__table_h"/>
+        </ui_card>
+      </lv_obj>
+
+      <!-- Station Wi-Fi: scale -->
+      <lv_obj name="lanetag__scale_wrap"
+              width="100%" height="content" style_pad_all="0" style_bg_opa="0" style_border_width="0"
+              scrollable="false">
+        <bind_flag_if_eq subject="lanetag__scale_on" flag="hidden" ref_value="0"/>
+        <ui_card name="lanetag__scale_card"
+                 width="100%" height="content" flex_flow="row" style_pad_all="#space_sm" style_pad_gap="#space_sm"
+                 style_flex_cross_place="center">
+          <icon name="lanetag__scale_icon" src="weight" size="md" variant="secondary"/>
+          <lv_label name="lanetag__scale_line"
+                    flex_grow="1" bind_text="lanetag__scale" long_mode="wrap" style_text_font="#font_body"
+                    style_text_color="#text"/>
+          <lv_button name="lanetag__btn_tare" width="content" height="content" style_pad_all="#space_xs">
+            <bind_flag_if_eq subject="lanetag__can_tare" flag="hidden" ref_value="0"/>
+            <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__tare"/>
+            <lv_label text="Zero" style_text_font="#font_small" style_text_color="#text"/>
+          </lv_button>
+          <lv_button name="lanetag__btn_weigh" width="content" height="content" style_pad_all="#space_xs">
+            <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__weigh"/>
+            <lv_label text="Send weight" style_text_font="#font_small" style_text_color="#text"/>
+          </lv_button>
+        </ui_card>
+      </lv_obj>
+    </lv_obj>
+  </view>
+</component>

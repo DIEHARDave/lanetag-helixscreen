@@ -1,0 +1,56 @@
+<?xml version="1.0"?>
+<component>
+  <!-- Home tile: header (logo, name, reader state), then the last tag as a
+       color swatch beside its title and details. A 1x1 tile drops the
+       header; a two-row tile adds the status line. Tap opens the page. -->
+  <view extends="lv_obj"
+        width="100%" height="100%" clickable="true" style_pad_all="#space_sm" style_pad_gap="#space_xs"
+        flex_flow="column" scrollable="false">
+    <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__open"/>
+    <lv_obj name="lanetag__tile_header"
+            width="100%" height="content" flex_flow="row" style_pad_all="0" style_pad_gap="#space_xxs"
+            style_flex_cross_place="center" scrollable="false" clickable="false" style_bg_opa="0"
+            style_border_width="0">
+      <bind_flag_if_eq subject="lanetag__compact" flag="hidden" ref_value="1"/>
+      <icon name="lanetag__tile_logo" src="lanetag__logo" size="sm" variant="secondary"/>
+      <text_small name="lanetag__tile_name" text="LaneTag" flex_grow="1"/>
+      <icon name="lanetag__tile_ok" src="check_circle" size="xs" variant="success">
+        <bind_flag_if_not_eq subject="lanetag__reader_ok" flag="hidden" ref_value="1"/>
+      </icon>
+      <icon name="lanetag__tile_bad" src="alert_circle" size="xs" variant="warning">
+        <bind_flag_if_not_eq subject="lanetag__reader_ok" flag="hidden" ref_value="2"/>
+      </icon>
+    </lv_obj>
+    <lv_obj name="lanetag__tile_body"
+            width="100%" flex_grow="1" flex_flow="row" style_pad_all="0" style_pad_gap="#space_sm"
+            style_flex_cross_place="center" scrollable="false" clickable="false" style_bg_opa="0"
+            style_border_width="0">
+      <lv_obj name="lanetag__tile_swatch_box"
+              width="#lanetag__swatch_sm" height="#lanetag__swatch_sm" scrollable="false" clickable="false"
+              style_pad_all="0" style_bg_opa="0" style_border_width="0">
+        <lanetag__swatch/>
+      </lv_obj>
+      <lv_obj name="lanetag__tile_text"
+              height="content" flex_grow="1" flex_flow="column" style_pad_all="0" style_pad_gap="0"
+              scrollable="false" clickable="false" style_bg_opa="0" style_border_width="0">
+        <lv_label name="lanetag__tile_title"
+                  width="100%" height="#text_small_line_h" bind_text="lanetag__title" long_mode="dots"
+                  style_text_font="#font_small"
+                  style_text_color="#text"/>
+        <lv_label name="lanetag__tile_detail"
+                  width="100%" height="#text_small_line_h" bind_text="lanetag__detail" long_mode="dots" style_text_font="#font_xs"
+                  style_text_color="#text_muted"/>
+        <lv_label name="lanetag__tile_status"
+                  width="100%" height="#text_small_line_h" bind_text="lanetag__status" long_mode="dots" style_text_font="#font_xs"
+                  style_text_color="#primary">
+          <bind_flag_if_eq subject="lanetag__tall" flag="hidden" ref_value="0"/>
+        </lv_label>
+      </lv_obj>
+    </lv_obj>
+    <lv_label name="lanetag__tile_waiting"
+              width="100%" height="#text_small_line_h" text="Waiting for a slot - tap" long_mode="dots" style_text_font="#font_xs"
+              style_text_color="#warning">
+      <bind_flag_if_eq subject="lanetag__waiting" flag="hidden" ref_value="0"/>
+    </lv_label>
+  </view>
+</component>
