@@ -195,6 +195,16 @@ do
     check(W.gcodes[#W.gcodes] == "NFC_ASSIGN SLOT=1", "assign gcode: " .. tostring(W.gcodes[#W.gcodes]))
     W.handlers.assign_here({ unit = 1, slot = 2, label = "lane7" })
     check(W.gcodes[#W.gcodes] == "NFC_ASSIGN LANE=lane7", "lane assign gcode")
+    -- AFC: second unit, HelixScreen's label carries the global lane number
+    check(W.handlers.can_assign_here({ unit = 1, slot = 0, label = "Lane 5" }) == true, "second unit enabled")
+    W.handlers.assign_here({ unit = 1, slot = 0, label = "Lane 5" })
+    check(W.gcodes[#W.gcodes] == "NFC_ASSIGN SLOT=5", "global lane number: " .. tostring(W.gcodes[#W.gcodes]))
+    -- not waiting: the last tag is made to wait again first
+    W.sub_fn({ flsun_nfc = { pending = false } }, false)
+    check(W.handlers.can_assign_here({ unit = 0, slot = 1, label = "Lane 2" }) == true, "offered without a waiting scan")
+    W.handlers.assign_here({ unit = 0, slot = 1, label = "Lane 2" })
+    check(W.gcodes[#W.gcodes] == "NFC_PROMPT\nNFC_ASSIGN SLOT=2", "prompt then assign")
+    W.sub_fn({ flsun_nfc = { pending = true } }, false)
 
     -- other actions
     W.handlers.rescan()

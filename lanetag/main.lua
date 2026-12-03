@@ -622,39 +622,47 @@ end)
 
 -- Filament slot menu: "Send last tag here" --------------------------------------
 
+local function slot_number(ctx)
+    -- The printer's 1-based slot. HelixScreen labels a slot with a noun and
+    -- its number across all units ("Lane 5", "Slot 2"), while ctx.slot
+    -- counts from the start of its own unit, so the label wins.
+    local n = tonumber(trim(ctx.label):match("(%d+)$"))
+    if n and n > 0 then return n end
+    if (ctx.unit or 0) == 0 and ctx.slot then return ctx.slot + 1 end
+    return nil
+end
+
 local function slot_target(ctx)
     -- printer mode: which NFC_ASSIGN argument names this slot
     local label = trim(ctx.label)
     if label:match("^lane%d+$") then return "LANE=" .. label end
-    if (ctx.unit or 0) == 0 and ctx.slot then return "SLOT=" .. tostring(ctx.slot + 1) end
-    return nil
+    local n = slot_number(ctx)
+    return n and ("SLOT=" .. n) or nil
 end
 
 helix.ui.on("can_assign_here", function(ctx)
-    if mode == MODE_PRINTER then
-        if s_waiting:get() ~= 1 then return false end
-        if not slot_target(ctx) then
-            return { visible = true, enabled = false, reason = "Pick it in the LaneTag prompt" }
-        end
-        return true
-    elseif mode == MODE_STATION then
-        if s_has_last:get() ~= 1 then return false end
-        if (ctx.unit or 0) ~= 0 then
-            return { visible = true, enabled = false, reason = "Use the LaneTag page" }
-        end
-        return true
+    if mode == MODE_NONE or s_has_last:get() ~= 1 then return false end
+    local ok = (mode == MODE_PRINTER) and slot_target(ctx) or slot_number(ctx)
+    if not ok then
+        return { visible = true, enabled = false, reason = "Use the LaneTag page" }
     end
-    return false
+    return true
 end)
 
 helix.ui.on("assign_here", function(ctx)
     if mode == MODE_PRINTER then
         local target = slot_target(ctx)
-        if target and gcode("NFC_ASSIGN " .. target) then
+        if not target then return end
+        -- NFC_ASSIGN needs a scan waiting for a slot; NFC_PROMPT makes the
+        -- last tag wait again, and the assign closes its prompt.
+        local script = "NFC_ASSIGN " .. target
+        if s_waiting:get() ~= 1 then script = "NFC_PROMPT\n" .. script end
+        if gcode(script) then
             helix.ui.toast("Sent " .. s_title:get() .. " to " .. trim(ctx.label), "success")
         end
-    elseif mode == MODE_STATION and ctx.slot then
-        assign_station_slot(ctx.slot + 1)
+    elseif mode == MODE_STATION then
+        local n = slot_number(ctx)
+        if n then assign_station_slot(n) end
     end
 end)
 
