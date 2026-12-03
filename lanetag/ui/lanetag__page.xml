@@ -2,8 +2,8 @@
 <component>
   <!-- The LaneTag page (full-screen overlay).
        Cards: where the tags come from and the reader state; the last tag
-       with its actions; the station's printer slots (station mode); the
-       station's scale (when it has one).
+       with its actions ("Pick a slot" opens the lane picker,
+       lanetag__picker.xml); the station's scale (when it has one).
        An object takes at most one bind_flag rule: where two conditions
        apply, the outer container carries one and the object the other. -->
   <consts>
@@ -17,11 +17,6 @@
     <px name="lanetag__swatch_lg_small" value="52"/>
     <px name="lanetag__swatch_lg_medium" value="64"/>
     <px name="lanetag__swatch_lg_large" value="76"/>
-    <px name="lanetag__table_h_micro" value="120"/>
-    <px name="lanetag__table_h_tiny" value="130"/>
-    <px name="lanetag__table_h_small" value="160"/>
-    <px name="lanetag__table_h_medium" value="200"/>
-    <px name="lanetag__table_h_large" value="240"/>
   </consts>
   <view extends="overlay_panel" title="LaneTag" bg_color="#card_bg">
     <lv_obj name="lanetag__page_content"
@@ -116,7 +111,6 @@
                     scrollable="false">
               <bind_flag_if_eq subject="lanetag__has_last" flag="hidden" ref_value="0"/>
               <lv_button name="lanetag__btn_pick" width="content" height="content" style_pad_all="#space_xs">
-                <bind_flag_if_eq subject="lanetag__mode" flag="hidden" ref_value="2"/>
                 <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__pick_slot"/>
                 <lv_label text="Pick a slot" style_text_font="#font_small" style_text_color="#text"/>
               </lv_button>
@@ -159,29 +153,6 @@
               </lv_button>
             </lv_obj>
           </lv_obj>
-        </ui_card>
-      </lv_obj>
-
-      <!-- Station Wi-Fi: the target printer's slots -->
-      <lv_obj name="lanetag__slots_wrap"
-              width="100%" height="content" style_pad_all="0" style_bg_opa="0" style_border_width="0"
-              scrollable="false">
-        <bind_flag_if_not_eq subject="lanetag__mode" flag="hidden" ref_value="2"/>
-        <ui_card name="lanetag__slots_card"
-                 width="100%" height="content" flex_flow="column" style_pad_all="#space_sm"
-                 style_pad_gap="#space_xs">
-          <lv_obj name="lanetag__slots_head"
-                  width="100%" height="content" flex_flow="row" style_pad_all="0" style_pad_gap="#space_sm"
-                  style_flex_cross_place="center" style_bg_opa="0" style_border_width="0" scrollable="false">
-            <lv_label name="lanetag__slots_note"
-                      flex_grow="1" bind_text="lanetag__slots_note" long_mode="wrap" style_text_font="#font_small"
-                      style_text_color="#text_muted"/>
-            <lv_button name="lanetag__btn_slots" width="content" height="content" style_pad_all="#space_xs">
-              <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__pick_slot"/>
-              <lv_label text="Refresh" style_text_font="#font_small" style_text_color="#text"/>
-            </lv_button>
-          </lv_obj>
-          <plugin_table name="lanetag__slots" width="100%" height="#lanetag__table_h"/>
         </ui_card>
       </lv_obj>
 

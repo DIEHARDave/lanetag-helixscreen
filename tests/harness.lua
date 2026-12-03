@@ -76,10 +76,20 @@ local function new_world(opts)
             confirm = function(title, msg, o) W.last_confirm = { title = title, msg = msg, o = o } end,
             overlay = function(component, attrs)
                 W.overlays = W.overlays + 1
-                local h = { open = true }
+                W.opened = W.opened or {}
+                table.insert(W.opened, component)
+                local h = { open = true, component = component }
                 h.is_open = function() return h.open end
-                h.close = function() h.open = false end
+                h.close = function()
+                    if h.open and attrs and attrs.on_close then attrs.on_close("plugin") end
+                    h.open = false
+                end
+                h.user_close = function()
+                    if h.open and attrs and attrs.on_close then attrs.on_close("user") end
+                    h.open = false
+                end
                 if attrs and attrs.on_open then attrs.on_open() end
+                W.last_overlay = h
                 return h
             end,
             table = function(name, spec)
@@ -132,7 +142,12 @@ local function new_world(opts)
         },
         timer = {
             every = function(ms, fn) local t = { fn = fn, cancel = function() end }; table.insert(W.timers, t); return t end,
-            after = function(ms, fn) local t = { fn = fn, cancel = function() end }; return t end,
+            after = function(ms, fn)
+                local t = { fn = fn, cancel = function() end }
+                W.after = W.after or {}
+                table.insert(W.after, t)
+                return t
+            end,
         },
         sleep = function() end,
         json = {
@@ -219,6 +234,108 @@ do
                                                      color = "00FF00", time = 1002 } } }, false)
     check(S(W, "can_spool") == 1, "unknown spool: create button")
     check(S(W, "status") == "Not in Spoolman", "status: " .. S(W, "status"))
+    check(W.overlays == 0, "old lanetag-klipper (no screen field): no picker")
+end
+
+-- 1b. Printer mode with LaneTag for Klipper 0.8+: the screen lease and the
+--     lane picker in place of the web prompt.
+do
+    print("-- printer mode, lane picker")
+    local W = new_world({
+        objects = { "lane_tags ff_nfc", "ff_nfc" },
+        snapshot = {
+            ["lane_tags ff_nfc"] = { version = "0.8.0" },
+            ff_nfc = { enabled = true, reader = "PN532", state = "connected", error = "",
+                       pending = false, qr_scanning = false, last = nil, screen = "" },
+        },
+    })
+    load_plugin()
+    check(W.after and #W.after == 1, "lease claim queued")
+    W.after[1].fn()
+    check(W.gcodes[#W.gcodes] == "NFC_SCREEN CLIENT=helixscreen LEASE=300", "claim: " .. tostring(W.gcodes[#W.gcodes]))
+    check(#W.timers == 1, "lease renew timer")
+    W.sub_fn({ ff_nfc = { screen = "helixscreen" } }, false)
+    check(#W.after == 1, "no second claim once held")
+
+    -- a scan waits: the picker opens with the lanes
+    W.sub_fn({ ff_nfc = {
+        pending = true,
+        last = { uid = "04AA", title = "Sunlu PLA Red", material = "PLA", color = "D4181C", time = 5 },
+        choices = { hint = "Choose the AFC lane", create_spool = true, slots = {
+            { slot = 1, label = "lane1", material = "PLA", color = "FFFFFF", loaded = true },
+            { slot = 2, label = "lane2", material = "", color = "", loaded = false },
+            { slot = 3, label = "lane3", material = "PETG", color = "2050D0", loaded = true },
+            { slot = 4, label = "lane4", material = "", color = "", loaded = false } } } } }, false)
+    check(W.opened and W.opened[#W.opened] == "lanetag__picker", "picker opened")
+    check(S(W, "pick_hint") == "Choose the AFC lane", "hint")
+    check(S(W, "pick_spool") == 1, "add to Spoolman offered")
+    check(S(W, "l1_show") == 1 and S(W, "l4_show") == 1 and S(W, "l5_show") == 0, "four cards")
+    check(S(W, "l1_label") == "lane1" and S(W, "l1_info") == "PLA" and S(W, "l1_empty") == 0, "card 1")
+    check(S(W, "l2_empty") == 1 and S(W, "l2_info") == "" and S(W, "l2_color") == 0, "card 2 empty")
+    check(S(W, "l3_color") > 0, "card 3 color")
+    local before = W.overlays
+    W.sub_fn({ ff_nfc = { pending = true } }, false)
+    check(W.overlays == before, "picker not opened twice")
+
+    W.handlers.lane("2")
+    check(W.gcodes[#W.gcodes] == "NFC_ASSIGN SLOT=2", "lane tap: " .. tostring(W.gcodes[#W.gcodes]))
+    check(not W.last_overlay.is_open(), "picker closed on tap")
+    W.sub_fn({ ff_nfc = { pending = false } }, false)
+
+    -- backing out cancels the scan
+    W.sub_fn({ ff_nfc = { pending = true } }, false)
+    check(W.last_overlay.is_open(), "picker open again")
+    W.last_overlay.user_close()
+    check(W.gcodes[#W.gcodes] == "NFC_CANCEL", "back = cancel")
+    -- the scan leaves pending elsewhere (web, timeout): picker closes
+    W.sub_fn({ ff_nfc = { pending = true } }, false)
+    local n = #W.gcodes
+    W.sub_fn({ ff_nfc = { pending = false } }, false)
+    check(not W.last_overlay.is_open() and #W.gcodes == n, "closed without a cancel")
+
+    -- Pick a slot on the page asks lanetag-klipper to make the tag wait
+    W.handlers.pick_slot()
+    check(W.gcodes[#W.gcodes] == "NFC_PROMPT", "pick slot: NFC_PROMPT")
+
+    -- Klipper restarted: the lease is gone, claim again
+    W.sub_fn({ ff_nfc = { screen = "" } }, false)
+    check(#W.after == 2, "re-claim after restart")
+end
+
+-- 1b2. The snapshot came before Klipper was ready (no fields): the plugin
+--      asks for the screen field once.
+do
+    print("-- printer mode, early snapshot")
+    local W = new_world({
+        objects = { "lane_tags ff_nfc", "ff_nfc" },
+        snapshot = { ["lane_tags ff_nfc"] = {}, ff_nfc = {} },
+    })
+    load_plugin()
+    W.sub_fn({ ff_nfc = { state = "connected" } }, false)
+    check(W.after and #W.after == 1, "probe queued")
+    helix.moonraker.query = function(want)
+        return { result = { status = { ff_nfc = { screen = "", pending = false } } } }
+    end
+    W.after[1].fn()
+    check(#W.after == 2, "probe found the field, claim queued")
+    W.after[2].fn()
+    check(W.gcodes[#W.gcodes] == "NFC_SCREEN CLIENT=helixscreen LEASE=300", "claimed after probe")
+end
+
+-- 1c. own_prompt off: no lease, no picker
+do
+    print("-- printer mode, own_prompt off")
+    local W = new_world({
+        objects = { "lane_tags ff_nfc", "ff_nfc" },
+        settings = { own_prompt = false },
+        snapshot = { ["lane_tags ff_nfc"] = { version = "0.8.0" },
+                     ff_nfc = { state = "connected", pending = false, screen = "" } },
+    })
+    load_plugin()
+    check(W.after == nil and #W.timers == 0, "no claim")
+    W.sub_fn({ ff_nfc = { pending = true, last = { uid = "1", title = "x", time = 1 },
+                          choices = { slots = { { slot = 1, label = "lane1", loaded = false } } } } }, false)
+    check(W.overlays == 0, "no picker (web prompt)")
 end
 
 -- 2. Station mode: no lanetag-klipper, address set.
@@ -262,13 +379,14 @@ do
     status.scan = { id = 8, uid = "04BB", waiting = true, status = "Pick a slot",
                     filament = { title = "Sunlu PETG", material = "PETG", color = "F5F5F5" } }
     W.timers[1].fn()
-    check(#W.toasts == 1, "toast on new station scan")
-    check(W.overlays == 1, "page opened when waiting")
-    check(#W.tables.slots.rows == 2, "slots table filled")
-    W.tables.slots.spec.on_activate("2")
-    check(W.last_confirm and W.last_confirm.title == "Send to Slot 2", "confirm before assign")
-    W.last_confirm.o.on_confirm()
-    check(W.http_log[#W.http_log] == 'POST http://10.0.1.197/api/assign {"slot":2}', "assign POST: " .. W.http_log[#W.http_log])
+    check(#W.toasts == 0, "no toast: the picker opens instead")
+    check(W.overlays == 1 and W.opened[1] == "lanetag__picker", "picker opened when waiting")
+    check(S(W, "l1_show") == 1 and S(W, "l2_show") == 1 and S(W, "l3_show") == 0, "picker filled")
+    check(S(W, "l2_empty") == 1 and S(W, "pick_spool") == 0, "slot 2 empty, no Spoolman button")
+    W.handlers.lane("2")
+    local assign
+    for _, l in ipairs(W.http_log) do if l:find("/api/assign") then assign = l end end
+    check(assign == 'POST http://10.0.1.197/api/assign {"slot":2}', "assign POST: " .. tostring(assign))
 
     W.handlers.tare()
     check(W.http_log[#W.http_log] == 'POST http://10.0.1.197/api/scale {"tare":true}', "tare POST")

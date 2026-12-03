@@ -38,11 +38,32 @@ local s_qr_label = helix.subject.string("qr_label", "QR label")
 local s_scale_on = helix.subject.int("scale_on", 0)
 local s_scale = helix.subject.string("scale", "")
 local s_can_tare = helix.subject.int("can_tare", 0)
-local s_slots_note = helix.subject.string("slots_note", "")
 local s_compact = helix.subject.int("compact", 0)
 local s_tall = helix.subject.int("tall", 0)
 
-local slots_table = nil -- created on first use (station mode)
+-- The lane picker (ui/lanetag__picker.xml): one set of subjects per card.
+local MAX_LANES = 16
+local s_pick_hint = helix.subject.string("pick_hint", "")
+local s_pick_spool = helix.subject.int("pick_spool", 0)
+local s_lanes = {}
+for k = 1, MAX_LANES do
+    local p = "l" .. k .. "_"
+    s_lanes[k] = {
+        show = helix.subject.int(p .. "show", 0),
+        label = helix.subject.string(p .. "label", ""),
+        info = helix.subject.string(p .. "info", ""),
+        color = helix.subject.int(p .. "color", 0),
+        empty = helix.subject.int(p .. "empty", 0),
+    }
+end
+
+-- LaneTag for Klipper 0.8+ hands its slot prompt to a screen that holds a
+-- lease (NFC_SCREEN); the plugin renews it while it runs. Each renewal is a
+-- line in Moonraker's console history, so it is not often; if HelixScreen
+-- stops, the web prompt is back within SCREEN_LEASE seconds.
+local SCREEN_CLIENT = "helixscreen"
+local SCREEN_LEASE = 300
+local SCREEN_RENEW_MS = 240000
 
 -- Mode state ---------------------------------------------------------------
 
@@ -57,6 +78,11 @@ local last_key = nil -- identity of the scan shown, to spot a new one
 local overlay = nil
 local inflight = 0
 local open_page -- defined with the page, below
+local printer_picker -- defined with the picker, below
+local station_picker_sync
+local lease_timer = nil
+local claim_queued = false
+local screen_probed = false
 
 -- Helpers ------------------------------------------------------------------
 
@@ -142,14 +168,18 @@ end
 
 local function announce(scan)
     -- A new scan since the plugin started: a toast, and in station mode the
-    -- page when the station waits for a slot (lanetag-klipper shows its own
-    -- prompt on the printer, so printer mode does not open the page).
+    -- lane picker when the station waits for a slot. In printer mode the
+    -- picker follows lanetag-klipper's pending scan (printer_picker).
     if not scan then return end
-    if helix.settings.get("toast_on_scan") then
+    -- The lane picker opening is notice enough.
+    local picker_opens = scan.waiting and ((mode == MODE_STATION and helix.settings.get("open_on_scan"))
+        or (mode == MODE_PRINTER and helix.settings.get("own_prompt") ~= false
+            and (status[nfc_object] or {}).screen == SCREEN_CLIENT))
+    if helix.settings.get("toast_on_scan") and not picker_opens then
         helix.ui.toast("LaneTag: " .. (scan.title ~= "" and scan.title or "tag scanned"), "info")
     end
     if mode == MODE_STATION and scan.waiting and helix.settings.get("open_on_scan") then
-        open_page()
+        station_picker_sync(true)
     end
 end
 
@@ -194,6 +224,7 @@ local function printer_refresh(first)
     local pending = nfc.pending == true
     if type(last) ~= "table" then
         update_scan(nil, first)
+        printer_picker(nfc)
         return
     end
     local scan = {
@@ -215,6 +246,7 @@ local function printer_refresh(first)
     end
     if not enabled then scan.status = "Paused: scans are ignored" end
     update_scan(scan, first)
+    printer_picker(nfc)
 end
 
 local function merge(update, snapshot)
@@ -230,6 +262,17 @@ local function merge(update, snapshot)
     end
 end
 
+-- printer.objects.query, as {object = {field = value}}. The answer is the
+-- whole JSON-RPC message ({"result": {"status": {...}}}) on HelixScreen 1.2;
+-- take the status map from any layer.
+local function query_status(want)
+    local res, err = helix.moonraker.query(want)
+    local found = res
+    if type(found) == "table" and type(found.result) == "table" then found = found.result end
+    if type(found) == "table" and type(found.status) == "table" then found = found.status end
+    return type(found) == "table" and found or nil, res, err
+end
+
 local function start_printer(objects)
     mode = MODE_PRINTER
     s_mode:set(MODE_PRINTER)
@@ -238,7 +281,8 @@ local function start_printer(objects)
     end
     local want = { [LANE_TAGS] = true }
     if nfc_object then
-        want[nfc_object] = { "enabled", "reader", "state", "error", "pending", "qr_scanning", "last" }
+        want[nfc_object] = { "enabled", "reader", "state", "error", "pending", "qr_scanning", "last",
+                             "screen", "choices" }
     end
     local first = true
     subscription = helix.moonraker.subscribe(want, function(update, snapshot)
@@ -248,6 +292,7 @@ local function start_printer(objects)
             helix.log.debug("first status: " .. table.concat(names, ", "))
         end
         merge(update, snapshot)
+        if snapshot then screen_probed = false end
         if snapshot and not status[LANE_TAGS] then
             s_reader:set("LaneTag for Klipper is not loaded (Klipper not ready?)")
             s_reader_ok:set(2)
@@ -380,42 +425,140 @@ local function station_refresh(st, first)
         waiting = scan.waiting == true,
         can_spool = false,
     }, first)
+    station_picker_sync(false)
 end
 
-local slot_rows = {}
+-- The lane picker ---------------------------------------------------------------
+--
+-- One overlay for both sources. Printer mode fills it from lanetag-klipper's
+-- ff_nfc.choices while a scan waits; station mode from the station's
+-- /api/slots. A tap on card k assigns picker_slots[k].
+
+local picker = nil       -- overlay handle while open
+local picker_slots = {}  -- card k -> the source's slot number
+local picker_labels = {}
+local cancel_scan        -- defined with the handlers, below
+
+local function fill_picker(slots, hint, can_spool)
+    picker_slots, picker_labels = {}, {}
+    for k = 1, MAX_LANES do
+        local sl, ls = slots[k], s_lanes[k]
+        if type(sl) == "table" and tonumber(sl.slot) then
+            local n = math.tointeger(tonumber(sl.slot)) or 0
+            local label = trim(sl.label)
+            if label == "" then label = "Slot " .. n end
+            local material = trim(sl.material)
+            local loaded = sl.loaded == true
+            picker_slots[k], picker_labels[k] = n, label
+            ls.label:set(label)
+            ls.info:set(loaded and (material ~= "" and material or "Loaded") or "")
+            ls.color:set(loaded and color_index(sl.color) or 0)
+            ls.empty:set(loaded and 0 or 1)
+            ls.show:set(1)
+        else
+            ls.show:set(0)
+        end
+    end
+    s_pick_hint:set(hint or "")
+    s_pick_spool:set(can_spool and 1 or 0)
+end
+
+local function picker_open()
+    return picker ~= nil and picker.is_open()
+end
+
+local function open_picker()
+    if picker_open() then return end
+    picker = helix.ui.overlay("lanetag__picker", {
+        on_close = function(how)
+            picker = nil
+            -- Backing out of the picker is the prompt's Cancel.
+            if how == "user" then cancel_scan() end
+        end,
+    })
+end
+
+local function close_picker()
+    if picker_open() then picker.close() end
+    picker = nil
+end
 
 local function load_slots()
     local gen = generation
-    s_slots_note:set("Reading the printer's slots...")
+    s_pick_hint:set("Reading the printer's slots...")
     local q = ""
     local idx = station_printer()
     if idx then q = "?printer=" .. idx end
     local data, err = http("GET", "/api/slots" .. q)
-    if gen ~= generation or not slots_table then return end
+    if gen ~= generation then return end
     if not data then
-        s_slots_note:set("Slots: " .. err)
+        s_pick_hint:set("Slots: " .. err)
         return
     end
     if data.ok == false then
-        s_slots_note:set("Slots: " .. trim(data.error))
+        s_pick_hint:set("Slots: " .. trim(data.error))
         return
     end
-    slot_rows = {}
-    local rows = {}
-    for _, sl in ipairs(data.slots or {}) do
-        local key = tostring(sl.slot)
-        slot_rows[key] = sl
-        local ci = color_index(sl.color)
-        rows[#rows + 1] = {
-            key = key,
-            trim(sl.label) ~= "" and trim(sl.label) or ("Slot " .. key),
-            trim(sl.material),
-            ci > 0 and palette[ci].name or "",
-            sl.loaded and "Loaded" or "Empty",
-        }
+    local slots = data.slots or {}
+    fill_picker(slots, #slots > 0 and "Choose the slot for this spool" or "The printer reports no slots", false)
+end
+
+station_picker_sync = function(open)
+    if open then
+        open_picker()
+        load_slots()
+    elseif picker_open() and s_waiting:get() ~= 1 then
+        close_picker()
     end
-    slots_table:set_rows(rows)
-    s_slots_note:set(#rows > 0 and "Tap a slot to send the last tag to it" or "The printer reports no slots")
+end
+
+-- Printer mode: hold the screen lease and follow the pending scan.
+local function want_screen()
+    return mode == MODE_PRINTER and helix.settings.get("own_prompt") ~= false
+end
+
+local function claim_screen()
+    claim_queued = false
+    if not want_screen() then return end
+    local ok, err = helix.gcode("NFC_SCREEN CLIENT=" .. SCREEN_CLIENT .. " LEASE=" .. SCREEN_LEASE)
+    if not ok then helix.log.warn("NFC_SCREEN failed: " .. tostring(err)) end
+end
+
+printer_picker = function(nfc)
+    if nfc.screen == nil then
+        -- Either LaneTag for Klipper before 0.8 (web prompt only), or the
+        -- snapshot came before Klipper was ready and updates carry only
+        -- fields that change. Ask once.
+        if nfc.state ~= nil and not screen_probed and nfc_object then
+            screen_probed = true
+            local gen, obj = generation, nfc_object
+            helix.timer.after(10, function()
+                local found = query_status({ [obj] = { "screen", "choices", "pending" } })
+                if gen ~= generation or not found or type(found[obj]) ~= "table" then return end
+                if found[obj].screen == nil then return end
+                merge({ [obj] = found[obj] }, false)
+                printer_refresh(false)
+            end)
+        end
+        return
+    end
+    if want_screen() then
+        local starting = lease_timer == nil
+        if starting then lease_timer = helix.timer.every(SCREEN_RENEW_MS, claim_screen) end
+        -- Claim now on start (an old lease may be about to run out) and when
+        -- it is not ours (Klipper restarted, or the lease ran out).
+        if (starting or nfc.screen ~= SCREEN_CLIENT) and not claim_queued then
+            claim_queued = true
+            helix.timer.after(10, claim_screen)
+        end
+    end
+    local choices = nfc.choices
+    if nfc.pending == true and nfc.screen == SCREEN_CLIENT and type(choices) == "table" then
+        fill_picker(choices.slots or {}, trim(choices.hint), choices.create_spool == true)
+        open_picker()
+    elseif mode == MODE_PRINTER and picker_open() then
+        close_picker()
+    end
 end
 
 local function assign_station_slot(slot)
@@ -455,10 +598,18 @@ end
 
 -- Start / restart ------------------------------------------------------------
 
-local function stop()
+local function stop(release)
     generation = generation + 1
     if subscription then subscription:cancel() end
     if poll_timer then poll_timer:cancel() end
+    if lease_timer then
+        lease_timer:cancel()
+        -- Hand the prompt back to the web UI. Not on unload: no G-code
+        -- there, and the lease runs out by itself.
+        if release then helix.gcode("NFC_SCREEN CLIENT=" .. SCREEN_CLIENT .. " LEASE=0") end
+    end
+    lease_timer, claim_queued, screen_probed = nil, false, false
+    close_picker()
     subscription, poll_timer, nfc_object = nil, nil, nil
     status, station = {}, { status = nil, slots = {} }
     last_key = nil
@@ -468,7 +619,7 @@ local function stop()
 end
 
 local function start()
-    stop()
+    stop(true)
     local gen = generation
     local source = helix.settings.get("source") or "Auto"
     local objects = {}
@@ -477,15 +628,10 @@ local function start()
         -- the ones that are there.
         local want = { [LANE_TAGS] = { "version" } }
         for _, name in ipairs(NFC_OBJECTS) do want[name] = { "state" } end
-        local res, err = helix.moonraker.query(want)
+        local found, res, err = query_status(want)
         if gen ~= generation then return end
-        -- The answer is the whole JSON-RPC message ({"result": {"status":
-        -- {...}}}) on HelixScreen 1.2; take the status map from any layer.
         -- An object Klipper does not have comes back empty.
-        local found = res
-        if type(found) == "table" and type(found.result) == "table" then found = found.result end
-        if type(found) == "table" and type(found.status) == "table" then found = found.status end
-        if type(found) == "table" then
+        if found then
             for name, fields in pairs(found) do
                 if type(fields) == "table" and next(fields) ~= nil then objects[name] = true end
             end
@@ -517,33 +663,33 @@ end
 open_page = function()
     if overlay and overlay.is_open() then return end
     overlay = helix.ui.overlay("lanetag__page", {
-        on_open = function()
-            if mode == MODE_STATION then load_slots() end
-        end,
         on_close = function() overlay = nil end,
     })
 end
 
-local function ensure_table()
-    slots_table = helix.ui.table("slots", {
-        columns = { { title = "Slot", width = 34 }, { title = "Material", width = 22 },
-                    { title = "Color", width = 24 }, { title = "State" } },
-        on_activate = function(key)
-            local sl = slot_rows[key]
-            if not sl then return end
-            local slot = tonumber(key)
-            local label = trim(sl.label) ~= "" and trim(sl.label) or ("slot " .. key)
-            helix.ui.confirm("Send to " .. label,
-                "Assign " .. s_title:get() .. " to " .. label .. "?", {
-                    confirm_text = "Assign",
-                    on_confirm = function() assign_station_slot(slot) end,
-                })
-        end,
-    })
-end
-ensure_table()
-
 helix.ui.on("open", function() open_page() end)
+
+-- Card k of the lane picker
+helix.ui.on("lane", function(arg)
+    local k = tonumber(arg)
+    local slot = k and picker_slots[k]
+    if not slot then return end
+    local label = picker_labels[k] or ("slot " .. slot)
+    close_picker()
+    if mode == MODE_PRINTER then
+        if gcode("NFC_ASSIGN SLOT=" .. slot) then
+            helix.ui.toast("Sent " .. s_title:get() .. " to " .. label, "success")
+        end
+    elseif mode == MODE_STATION then
+        assign_station_slot(slot)
+        poll()
+    end
+end)
+
+helix.ui.on("pick_cancel", function()
+    close_picker()
+    cancel_scan()
+end)
 
 helix.ui.on("rescan", function()
     if mode == MODE_PRINTER then
@@ -554,7 +700,7 @@ helix.ui.on("rescan", function()
     end
 end)
 
-helix.ui.on("cancel", function()
+cancel_scan = function()
     if mode == MODE_PRINTER then
         gcode("NFC_CANCEL")
     elseif mode == MODE_STATION then
@@ -562,15 +708,23 @@ helix.ui.on("cancel", function()
         if not ok then helix.ui.toast("Cancel failed: " .. err, "error") end
         poll()
     end
-end)
+end
 
--- Printer mode: lanetag-klipper's own slot prompt, which HelixScreen shows
--- as an action prompt. It lists that printer's real slots or lanes.
+helix.ui.on("cancel", function() cancel_scan() end)
+
+-- Printer mode: NFC_PROMPT makes the last tag wait for a slot again. With
+-- the screen lease the picker opens from the status that follows; without
+-- it lanetag-klipper shows its own prompt.
 helix.ui.on("pick_slot", function()
     if mode == MODE_PRINTER then
-        gcode("NFC_PROMPT")
+        local nfc = nfc_object and status[nfc_object] or {}
+        if nfc.pending == true and nfc.screen == SCREEN_CLIENT then
+            printer_picker(nfc)
+        else
+            gcode("NFC_PROMPT")
+        end
     elseif mode == MODE_STATION then
-        load_slots()
+        station_picker_sync(true)
     end
 end)
 
@@ -677,7 +831,8 @@ helix.widget("tile", {
 
 -- Settings ---------------------------------------------------------------------------
 
-for _, key in ipairs({ "source", "station_host", "station_password", "station_printer", "poll_seconds" }) do
+for _, key in ipairs({ "source", "station_host", "station_password", "station_printer", "poll_seconds",
+                       "own_prompt" }) do
     helix.settings.on_change(key, function() start() end)
 end
 
@@ -688,7 +843,7 @@ helix.printer.watch("connected", function(c)
 end)
 
 function on_unload()
-    stop()
+    stop(false)
 end
 
 start()
