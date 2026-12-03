@@ -106,6 +106,15 @@ local function new_world(opts)
                 if method == "printer.objects.list" then return { objects = opts.objects or {} } end
                 return nil, "unexpected " .. method
             end,
+            query = function(want)
+                local out = {}
+                for _, name in ipairs(opts.objects or {}) do
+                    if want[name] then out[name] = { state = "x" } end
+                end
+                out.ff_nfc_missing = {}
+                -- HelixScreen 1.2 hands back the whole JSON-RPC message
+                return { id = 1, jsonrpc = "2.0", result = { eventtime = 1.0, status = out } }
+            end,
             subscribe = function(objects, fn)
                 W.subscribed = objects
                 W.sub_fn = fn

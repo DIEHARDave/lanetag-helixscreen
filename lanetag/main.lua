@@ -242,6 +242,11 @@ local function start_printer(objects)
     end
     local first = true
     subscription = helix.moonraker.subscribe(want, function(update, snapshot)
+        if first then
+            local names = {}
+            for name in pairs(update or {}) do names[#names + 1] = name end
+            helix.log.debug("first status: " .. table.concat(names, ", "))
+        end
         merge(update, snapshot)
         if snapshot and not status[LANE_TAGS] then
             s_reader:set("LaneTag for Klipper is not loaded (Klipper not ready?)")
@@ -468,11 +473,25 @@ local function start()
     local source = helix.settings.get("source") or "Auto"
     local objects = {}
     if source ~= "Station Wi-Fi" then
-        local res = helix.moonraker.call("printer.objects.list")
+        -- Klipper leaves out objects it does not have, so the answer names
+        -- the ones that are there.
+        local want = { [LANE_TAGS] = { "version" } }
+        for _, name in ipairs(NFC_OBJECTS) do want[name] = { "state" } end
+        local res, err = helix.moonraker.query(want)
         if gen ~= generation then return end
-        if type(res) == "table" and type(res.objects) == "table" then
-            for _, name in ipairs(res.objects) do objects[name] = true end
+        -- The answer is the whole JSON-RPC message ({"result": {"status":
+        -- {...}}}) on HelixScreen 1.2; take the status map from any layer.
+        -- An object Klipper does not have comes back empty.
+        local found = res
+        if type(found) == "table" and type(found.result) == "table" then found = found.result end
+        if type(found) == "table" and type(found.status) == "table" then found = found.status end
+        if type(found) == "table" then
+            for name, fields in pairs(found) do
+                if type(fields) == "table" and next(fields) ~= nil then objects[name] = true end
+            end
         end
+        helix.log.debug("LaneTag for Klipper objects: " .. (helix.json.encode(res or {}):sub(1, 200))
+            .. (err and (" error " .. tostring(err)) or ""))
     end
     if source ~= "Station Wi-Fi" and objects[LANE_TAGS] then
         start_printer(objects)
