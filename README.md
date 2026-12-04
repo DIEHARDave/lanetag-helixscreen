@@ -27,7 +27,7 @@ It works with either of these:
   - **Write tag.** Writes the slot's spool to a blank or OpenSpool/OpenPrintTag tag: hold the tag to the reader. With a Spoolman spool it writes that spool; without one, the slot's material, color and brand. Bambu, Creality and other vendor tags, and locked tags, are refused, and the screen waits for another tag.
     - NTAG tags always get OpenSpool. **Tag format to write** in the settings picks OpenPrintTag for ISO 15693 tags (ICODE SLIX2), which needs a reader that reads them (PN5180, ACR1552U; not the PN532 or ACR122U).
     - A Station Wi-Fi writes only Spoolman spools.
-  - **Weigh on scale** (slots with a Spoolman spool, and a Station Wi-Fi with a scale). Put the whole spool on the station's scale; once the weight settles, **Save to Spoolman** stores it as the spool's measured weight. **Zero** tares the scale.
+  - **Weigh on scale** (slots with a Spoolman spool, and a Station Wi-Fi with a scale). An empty slot offers it for the spool this screen last sent there, so you can weigh a spool before loading it; **Scan a spool for this slot** also offers it once the scan is assigned. Put the whole spool on the station's scale; once the weight settles, **Save to Spoolman** stores it as the spool's measured weight. **Zero** tares the scale.
 - **"Read the tag again"** on the tile's gear menu in home edit mode.
 
 The swatch uses the nearest of 25 fixed colors, because HelixScreen plugins cannot draw any color. The page also shows the exact hex value.

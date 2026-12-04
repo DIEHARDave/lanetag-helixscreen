@@ -34,6 +34,12 @@
           <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__task_send"/>
           <lv_label text="Save to Spoolman" style_text_font="#font_body" style_text_color="#text"/>
         </lv_button>
+        <lv_button name="lanetag__task_btn_weigh" width="content" height="content" style_pad_all="#space_sm"
+                   style_bg_color="#primary">
+          <bind_flag_if_eq subject="lanetag__task_weigh_now" flag="hidden" ref_value="0"/>
+          <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__task_weigh_now"/>
+          <lv_label text="Weigh on scale" style_text_font="#font_body" style_text_color="#text"/>
+        </lv_button>
         <lv_button name="lanetag__task_btn_cancel" width="content" height="content" style_pad_all="#space_sm"
                    style_bg_color="#danger">
           <bind_flag_if_not_eq subject="lanetag__task_state" flag="hidden" ref_value="0"/>

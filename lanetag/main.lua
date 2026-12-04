@@ -50,6 +50,7 @@ local s_task_state = helix.subject.int("task_state", TASK_WORKING)
 local s_task_weigh = helix.subject.int("task_weigh", 0)
 local s_task_grams = helix.subject.string("task_grams", "")
 local s_task_send = helix.subject.int("task_send", 0)
+local s_task_weigh_now = helix.subject.int("task_weigh_now", 0)
 
 -- The lane picker (ui/lanetag__picker.xml): one set of subjects per card.
 local MAX_LANES = 16
@@ -94,6 +95,16 @@ local station_picker_sync
 local lease_timer = nil
 local claim_queued = false
 local screen_probed = false
+-- Slot number -> the Spoolman spool this screen last sent there. HelixScreen
+-- gives an empty slot's menu no spool, and a spool is weighed before it
+-- is loaded.
+local assigned = {}
+local current_scan = nil -- the scan shown (show_scan)
+local function remember_assign(n, spool_id)
+    local id = spool_id and math.tointeger(tonumber(spool_id))
+    if n and id and id > 0 then assigned[n] = id end
+end
+
 local task = nil -- {kind = "write" | "weigh" | "arm", ...} while the task overlay is up
 local task_from_status   -- defined with the task overlay, below
 local arm_scan           -- defined with the task overlay, below
@@ -150,6 +161,7 @@ local function base64(s)
 end
 
 local function show_scan(scan)
+    current_scan = scan
     -- scan: {key, title, material, color, spool_id, uid, status, waiting,
     --        can_spool}; nil for "no scan yet"
     if not scan then
@@ -589,10 +601,11 @@ local function assign_station_slot(slot)
     local data, err = http("POST", "/api/assign", station_body({ slot = slot }))
     if not data then
         helix.ui.toast("Assign failed: " .. err, "error")
-        return
+        return false
     end
     helix.ui.toast(data.message and data.message ~= "" and data.message or ("Sent to slot " .. slot),
         data.ok == false and "error" or "success")
+    return data.ok ~= false
 end
 
 local function poll()
@@ -704,10 +717,11 @@ helix.ui.on("lane", function(arg)
     close_picker()
     if mode == MODE_PRINTER then
         if gcode("NFC_ASSIGN SLOT=" .. slot) then
+            remember_assign(slot, current_scan and current_scan.spool_id)
             helix.ui.toast("Sent " .. s_title:get() .. " to " .. label, "success")
         end
     elseif mode == MODE_STATION then
-        assign_station_slot(slot)
+        if assign_station_slot(slot) then remember_assign(slot, current_scan and current_scan.spool_id) end
         poll()
     end
 end)
@@ -838,11 +852,12 @@ helix.ui.on("assign_here", function(ctx)
         local script = "NFC_ASSIGN " .. target
         if s_waiting:get() ~= 1 then script = "NFC_PROMPT\n" .. script end
         if gcode(script) then
+            remember_assign(slot_number(ctx), current_scan and current_scan.spool_id)
             helix.ui.toast("Sent " .. s_title:get() .. " to " .. trim(ctx.label), "success")
         end
     elseif mode == MODE_STATION then
         local n = slot_number(ctx)
-        if n then assign_station_slot(n) end
+        if n and assign_station_slot(n) then remember_assign(n, current_scan and current_scan.spool_id) end
     end
 end)
 
@@ -884,6 +899,7 @@ local function open_task(t, title, msg)
     s_task_weigh:set(t.kind == "weigh" and 1 or 0)
     s_task_grams:set("")
     s_task_send:set(0)
+    s_task_weigh_now:set(0)
     if task_overlay and task_overlay.is_open() then return end
     task_overlay = helix.ui.overlay("lanetag__task", {
         on_close = function(how)
@@ -1001,9 +1017,8 @@ local function weigh_poll()
     end
 end
 
-local function start_weigh(ctx)
-    local id = math.tointeger(ctx.spool_id)
-    open_task({ kind = "weigh", spool = id }, "Weigh spool #" .. id .. " (" .. trim(ctx.label) .. ")",
+local function start_weigh(id, label)
+    open_task({ kind = "weigh", spool = id }, "Weigh spool #" .. id .. " (" .. label .. ")",
         "Reading the scale...")
     weigh_poll()
     task_timer = helix.timer.every(1000, weigh_poll)
@@ -1024,7 +1039,12 @@ arm_scan = function(scan)
             if task == t then t.kind = "armed_done" end
             if task ~= t then return end
             if ok then
+                remember_assign(n, scan.spool_id)
                 task_set(TASK_DONE, "Sent " .. (scan.title ~= "" and scan.title or "the spool") .. " to " .. label)
+                if station_base() and assigned[n] then
+                    t.weigh_spool, t.weigh_label = assigned[n], label
+                    s_task_weigh_now:set(1)
+                end
             else
                 task_set(TASK_FAILED, tostring(err or "Assign failed"))
             end
@@ -1036,8 +1056,13 @@ arm_scan = function(scan)
         if not data or data.ok == false then
             task_set(TASK_FAILED, "Assign failed: " .. tostring(err or trim(data and (data.message or data.error))))
         else
+            remember_assign(n, scan.spool_id)
             task_set(TASK_DONE, trim(data.message) ~= "" and data.message
                 or ("Sent " .. scan.title .. " to " .. label))
+            if assigned[n] then
+                t.weigh_spool, t.weigh_label = assigned[n], label
+                s_task_weigh_now:set(1)
+            end
         end
     end
 end
@@ -1117,12 +1142,27 @@ end)
 
 helix.ui.on("write_here", function(ctx) start_write(ctx) end)
 
+-- The slot's spool, or for an empty slot the one this screen sent there.
+local function weigh_spool(ctx)
+    if has_spool(ctx) then return math.tointeger(tonumber(ctx.spool_id)) end
+    local n = slot_number(ctx)
+    return n and assigned[n] or nil
+end
+
 helix.ui.on("can_weigh_here", function(ctx)
-    if not station_base() or not has_spool(ctx) then return false end
-    return true
+    return station_base() ~= nil and weigh_spool(ctx) ~= nil
 end)
 
-helix.ui.on("weigh_here", function(ctx) start_weigh(ctx) end)
+helix.ui.on("weigh_here", function(ctx)
+    local id = weigh_spool(ctx)
+    if id then start_weigh(id, trim(ctx.label)) end
+end)
+
+helix.ui.on("task_weigh_now", function()
+    local t = task
+    if not t or not t.weigh_spool then return end
+    start_weigh(t.weigh_spool, t.weigh_label or "")
+end)
 
 helix.ui.on("can_arm_here", function(ctx)
     if mode == MODE_NONE or not is_empty(ctx) then return false end

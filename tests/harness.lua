@@ -392,6 +392,45 @@ do
     W.after[#W.after].fn()
     check(W.gcodes[#W.gcodes] == "NFC_ASSIGN SLOT=4", "armed assign: " .. W.gcodes[#W.gcodes])
     check(S(W, "task_state") == 1, "armed done")
+    check(S(W, "task_weigh_now") == 0, "no weigh offer without a station")
+end
+
+-- 1e. Weigh a spool just sent to an empty slot (not loaded yet).
+do
+    print("-- printer mode + station scale: weigh after assign")
+    local status = { reader = { ok = true },
+        scale = { enabled = true, state = "connected", grams = 1100, settled = true, can_tare = true, calibrated = true } }
+    local W = new_world({
+        objects = { "lane_tags ff_nfc", "ff_nfc" },
+        settings = { station_host = "10.0.1.197" },
+        snapshot = { ["lane_tags ff_nfc"] = { version = "0.8.0" },
+                     ff_nfc = { state = "connected", pending = false, screen = "helixscreen" } },
+        http = function() return { status = 200, body = "status" } end,
+        decode = function() return status end,
+    })
+    load_plugin()
+    local empty = { unit = 0, slot = 3, label = "Lane 4" }
+    check(W.handlers.can_weigh_here(empty) == false, "empty slot, nothing sent: no weigh")
+    -- picker tap
+    W.sub_fn({ ff_nfc = { pending = true,
+        last = { uid = "04DD", title = "SUNLU PLA+ Green", material = "PLA+", color = "05AA3D", spool_id = 53, time = 3 },
+        choices = { slots = { { slot = 4, label = "Lane 4", loaded = false } } } } }, false)
+    W.handlers.lane("1")
+    check(W.gcodes[#W.gcodes] == "NFC_ASSIGN SLOT=4", "picker assign")
+    check(W.handlers.can_weigh_here(empty) == true, "weigh offered on the empty slot")
+    W.handlers.weigh_here(empty)
+    check(S(W, "task_title") == "Weigh spool #53 (Lane 4)", "weigh title: " .. S(W, "task_title"))
+    W.handlers.task_close()
+
+    -- scan-for-slot: Weigh on scale offered when it is done
+    local empty3 = { unit = 0, slot = 2, label = "Lane 3" }
+    W.handlers.arm_here(empty3)
+    W.sub_fn({ ff_nfc = { pending = true,
+        last = { uid = "04EE", title = "Elegoo PLA", material = "PLA", color = "FFFFFF", spool_id = 60, time = 4 } } }, false)
+    W.after[#W.after].fn()
+    check(S(W, "task_weigh_now") == 1, "weigh offered after the assign")
+    W.handlers.task_weigh_now()
+    check(S(W, "task_title") == "Weigh spool #60 (Lane 3)" and S(W, "task_weigh") == 1, "weigh started")
 end
 
 -- 2. Station mode: no lanetag-klipper, address set.
