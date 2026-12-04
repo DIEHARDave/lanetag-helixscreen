@@ -81,7 +81,7 @@ In **Settings > Plugins > LaneTag**:
 - `lua tests/harness.lua lanetag` runs the plugin against a fake HelixScreen API and checks both modes. It needs Lua 5.4.
 - To try it in a desktop build of HelixScreen, run `HELIX_PLUGIN_DIR=<this repo> ./build/bin/helix-screen --moonraker ws://<printer>:7125 -vv`.
   HelixScreen's [plugin guide](https://github.com/prestonbrown/helixscreen/blob/main/docs/devel/PLUGIN_DEVELOPMENT.md) has the details.
-- `python docs/logo/make_logo.py ../LaneTag/docs/logo Poppins-Bold.ttf docs/logo [path to chrome]` rebuilds the logos from LaneTag's (with Chrome, also the PNG previews). It needs fontTools and Pillow.
+- `python docs/logo/make_logo.py ../LaneTag/docs/logo ../fonts/Poppins-Bold.ttf docs/logo [path to chrome]` rebuilds the logos from LaneTag's (with Chrome, also the PNG previews). It needs fontTools and Pillow.
 
 ## License
 
