@@ -21,7 +21,13 @@ It works with either of these:
   - **Read again**, **Cancel**, and **Pick a slot** (opens the lane picker for the last tag)
   - with LaneTag for Klipper: **Add to Spoolman** for a tag that has no spool yet, **QR label** (read a spool label with the printer camera), and **Pause / Resume**
   - with a Station Wi-Fi: **Send again**, and the scale (weight, **Zero**, **Send weight**)
-- **"Send last tag here"** in the long-press menu of a filament slot. It appears once a tag has been scanned.
+- **In the menu of a filament slot** (tap the spool in the filament screen), under LaneTag:
+  - **Send last tag here.** It appears once a tag has been scanned.
+  - **Scan a spool for this slot** (empty slots). The screen waits up to 60 seconds; the next tag you scan goes straight to this slot, without the lane picker.
+  - **Write tag.** Writes the slot's spool to a blank or OpenSpool/OpenPrintTag tag: hold the tag to the reader. With a Spoolman spool it writes that spool; without one, the slot's material, color and brand. Bambu, Creality and other vendor tags, and locked tags, are refused, and the screen waits for another tag.
+    - NTAG tags always get OpenSpool. **Tag format to write** in the settings picks OpenPrintTag for ISO 15693 tags (ICODE SLIX2), which needs a reader that reads them (PN5180, ACR1552U; not the PN532 or ACR122U).
+    - A Station Wi-Fi writes only Spoolman spools.
+  - **Weigh on scale** (slots with a Spoolman spool, and a Station Wi-Fi with a scale). Put the whole spool on the station's scale; once the weight settles, **Save to Spoolman** stores it as the spool's measured weight. **Zero** tares the scale.
 - **"Read the tag again"** on the tile's gear menu in home edit mode.
 
 The swatch uses the nearest of 25 fixed colors, because HelixScreen plugins cannot draw any color. The page also shows the exact hex value.
@@ -30,6 +36,7 @@ The swatch uses the nearest of 25 fixed colors, because HelixScreen plugins cann
 
 - HelixScreen 1.1.0 or newer
 - LaneTag for Klipper 0.5.0 or newer, or a LaneTag Station Wi-Fi on the same network
+- Writing tags: LaneTag for Klipper 0.8.0 or newer, or a Station Wi-Fi with tag writing (0.5.0)
 
 ## Install
 
@@ -37,6 +44,7 @@ The swatch uses the nearest of 25 fixed colors, because HelixScreen plugins cann
 2. On the screen, open **Settings > Plugins > LaneTag** and turn it on. The screen asks you to allow:
    - **Send any G-code command:** to run LaneTag for Klipper's `NFC_*` commands.
    - **Connect to servers on your network:** to reach a Station Wi-Fi.
+   - **Change printer settings through Moonraker:** to save a weighed spool's weight in Spoolman.
 3. Add the tile: edit the home screen and pick **LaneTag** under **Plugins**.
 
 ### Using a Station Wi-Fi
@@ -58,6 +66,9 @@ In **Settings > Plugins > LaneTag**:
 | Pick a slot | `NFC_PROMPT` (the tag waits again, the picker opens) | the lane picker |
 | Slot menu item | `NFC_ASSIGN SLOT=` or `LANE=`, after `NFC_PROMPT` when nothing waits | `POST /api/assign` |
 | Cancel | `NFC_CANCEL` | `POST /api/cancel` |
+| Write tag | `NFC_WRITE SPOOL=` (or `MATERIAL= COLOR= BRAND=`) `FORMAT=`, status `ff_nfc.write`; Cancel runs `NFC_WRITE_CANCEL` | `POST /api/write {spool, format}`, status `write`; Cancel posts `{cancel: true}` |
+| Scan for this slot | the next scan runs `NFC_ASSIGN` for the slot | the next scan runs `POST /api/assign` |
+| Weigh on scale | the station's scale (`GET /api/status`, `POST /api/scale {tare}`), then Moonraker `server.spoolman.proxy` `PUT /v1/spool/<id>/measure` | the same |
 
 ## Development
 

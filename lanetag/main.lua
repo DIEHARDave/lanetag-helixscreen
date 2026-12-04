@@ -41,6 +41,16 @@ local s_can_tare = helix.subject.int("can_tare", 0)
 local s_compact = helix.subject.int("compact", 0)
 local s_tall = helix.subject.int("tall", 0)
 
+-- The task overlay (ui/lanetag__task.xml): writing a tag, weighing a spool,
+-- or waiting for a scan for one slot.
+local TASK_WORKING, TASK_DONE, TASK_FAILED = 0, 1, 2
+local s_task_title = helix.subject.string("task_title", "")
+local s_task_msg = helix.subject.string("task_msg", "")
+local s_task_state = helix.subject.int("task_state", TASK_WORKING)
+local s_task_weigh = helix.subject.int("task_weigh", 0)
+local s_task_grams = helix.subject.string("task_grams", "")
+local s_task_send = helix.subject.int("task_send", 0)
+
 -- The lane picker (ui/lanetag__picker.xml): one set of subjects per card.
 local MAX_LANES = 16
 local s_pick_hint = helix.subject.string("pick_hint", "")
@@ -78,11 +88,15 @@ local last_key = nil -- identity of the scan shown, to spot a new one
 local overlay = nil
 local inflight = 0
 local open_page -- defined with the page, below
+local task_overlay = nil
 local printer_picker -- defined with the picker, below
 local station_picker_sync
 local lease_timer = nil
 local claim_queued = false
 local screen_probed = false
+local task = nil -- {kind = "write" | "weigh" | "arm", ...} while the task overlay is up
+local task_from_status   -- defined with the task overlay, below
+local arm_scan           -- defined with the task overlay, below
 
 -- Helpers ------------------------------------------------------------------
 
@@ -171,6 +185,10 @@ local function announce(scan)
     -- lane picker when the station waits for a slot. In printer mode the
     -- picker follows lanetag-klipper's pending scan (printer_picker).
     if not scan then return end
+    if task and task.kind == "arm" then
+        arm_scan(scan)
+        return
+    end
     -- The lane picker opening is notice enough.
     local picker_opens = scan.waiting and ((mode == MODE_STATION and helix.settings.get("open_on_scan"))
         or (mode == MODE_PRINTER and helix.settings.get("own_prompt") ~= false
@@ -219,6 +237,8 @@ local function printer_refresh(first)
     s_enable_label:set(enabled and "Pause" or "Resume")
     s_qr:set(nfc.qr_scanning and 1 or 0)
     s_qr_label:set(nfc.qr_scanning and "Stop QR" or "QR label")
+
+    task_from_status(nfc.write)
 
     local last = nfc.last
     local pending = nfc.pending == true
@@ -282,7 +302,7 @@ local function start_printer(objects)
     local want = { [LANE_TAGS] = true }
     if nfc_object then
         want[nfc_object] = { "enabled", "reader", "state", "error", "pending", "qr_scanning", "last",
-                             "screen", "choices" }
+                             "screen", "choices", "write" }
     end
     local first = true
     subscription = helix.moonraker.subscribe(want, function(update, snapshot)
@@ -404,6 +424,8 @@ local function station_refresh(st, first)
     else
         s_scale_on:set(0)
     end
+
+    task_from_status(st.write)
 
     local scan = st.scan
     if type(scan) ~= "table" then
@@ -553,7 +575,9 @@ printer_picker = function(nfc)
         end
     end
     local choices = nfc.choices
-    if nfc.pending == true and nfc.screen == SCREEN_CLIENT and type(choices) == "table" then
+    if task and (task.kind == "arm" or task.kind == "assigning") then
+        if picker_open() then close_picker() end
+    elseif nfc.pending == true and nfc.screen == SCREEN_CLIENT and type(choices) == "table" then
         fill_picker(choices.slots or {}, trim(choices.hint), choices.create_spool == true)
         open_picker()
     elseif mode == MODE_PRINTER and picker_open() then
@@ -610,6 +634,8 @@ local function stop(release)
     end
     lease_timer, claim_queued, screen_probed = nil, false, false
     close_picker()
+    if task_overlay and task_overlay.is_open() then task_overlay.close() end
+    task, task_overlay = nil, nil
     subscription, poll_timer, nfc_object = nil, nil, nil
     status, station = {}, { status = nil, slots = {} }
     last_key = nil
@@ -819,6 +845,293 @@ helix.ui.on("assign_here", function(ctx)
         if n then assign_station_slot(n) end
     end
 end)
+
+-- Filament slot menu: write a tag, weigh, scan for this slot -------------------
+--
+-- One overlay follows each task. A tag write runs in LaneTag for Klipper
+-- (NFC_WRITE, status ff_nfc.write) or on the station (/api/write, status
+-- write); weighing reads the station's scale and stores the weight in
+-- Spoolman through Moonraker; "scan for this slot" sends the next scan there.
+
+local ARM_SECONDS = 60
+local task_timer = nil
+
+local function task_set(state, msg)
+    s_task_state:set(state)
+    if msg then s_task_msg:set(msg) end
+end
+
+local function end_task_timer()
+    if task_timer then task_timer:cancel() end
+    task_timer = nil
+end
+
+local function close_task()
+    end_task_timer()
+    task = nil
+    if task_overlay and task_overlay.is_open() then task_overlay.close() end
+    task_overlay = nil
+end
+
+local cancel_task
+
+local function open_task(t, title, msg)
+    end_task_timer()
+    task = t
+    s_task_title:set(title)
+    s_task_msg:set(msg or "")
+    s_task_state:set(TASK_WORKING)
+    s_task_weigh:set(t.kind == "weigh" and 1 or 0)
+    s_task_grams:set("")
+    s_task_send:set(0)
+    if task_overlay and task_overlay.is_open() then return end
+    task_overlay = helix.ui.overlay("lanetag__task", {
+        on_close = function(how)
+            task_overlay = nil
+            if how == "user" then cancel_task() end
+        end,
+    })
+end
+
+local function write_format()
+    -- OpenPrintTag only fits ISO 15693 tags; "auto" writes it there and
+    -- OpenSpool on NTAGs.
+    return helix.settings.get("tag_format") == "OpenPrintTag" and "auto" or "openspool"
+end
+
+local function param(value)
+    -- A G-code parameter value: no quotes or comment characters, and
+    -- spaces kept by quoting.
+    value = trim(value):gsub('["#;*\n\r]', "")
+    if value:find("%s") then return '"' .. value .. '"' end
+    return value
+end
+
+-- ff_nfc.write or the station's write, while a write task is up.
+task_from_status = function(w)
+    if not task or task.kind ~= "write" or type(w) ~= "table" then return end
+    local state = w.state
+    if state == "waiting" then
+        task.seen = true
+        task_set(TASK_WORKING, trim(w.message) ~= "" and trim(w.message) or "Hold a tag to the reader")
+        return
+    end
+    -- A done/failed from an earlier write is not this one's.
+    if not task.seen then return end
+    if state == "done" then
+        local msg = trim(w.message)
+        if msg == "" then msg = "Written" end
+        task_set(TASK_DONE, msg .. ". The tag is ready.")
+        task.kind = "written"
+    elseif state == "failed" then
+        task_set(TASK_FAILED, trim(w.message) ~= "" and trim(w.message) or "The write failed")
+        task.kind = "written"
+    end
+end
+
+local function start_write(ctx)
+    local title = "Write a tag for " .. trim(ctx.label)
+    if mode == MODE_PRINTER then
+        local script
+        if ctx.spool_id then
+            script = "NFC_WRITE SPOOL=" .. math.tointeger(ctx.spool_id)
+        else
+            script = "NFC_WRITE MATERIAL=" .. param(ctx.material)
+            local hex = trim(ctx.color):gsub("^#", "")
+            if hex:match("^%x%x%x%x%x%x") then script = script .. " COLOR=" .. hex:sub(1, 6) end
+            if trim(ctx.brand) ~= "" then script = script .. " BRAND=" .. param(ctx.brand) end
+        end
+        script = script .. " FORMAT=" .. write_format()
+        open_task({ kind = "write", seen = false }, title, "Starting...")
+        local ok, err = helix.gcode(script)
+        if not ok then task_set(TASK_FAILED, tostring(err or "NFC_WRITE failed")) end
+    elseif mode == MODE_STATION then
+        open_task({ kind = "write", seen = false }, title, "Starting...")
+        local data, err = http("POST", "/api/write",
+            { spool = math.tointeger(ctx.spool_id), format = write_format() })
+        if not data or data.ok == false then
+            task_set(TASK_FAILED, "Write failed: " .. tostring(err or trim(data and (data.error or data.message))))
+            return
+        end
+        task.seen = true
+        task_set(TASK_WORKING, "Hold a tag to the station's reader")
+        poll()
+    end
+end
+
+-- Weighing: the station's scale, then Spoolman's "measure" (gross weight;
+-- Spoolman takes the empty spool off).
+local function weigh_poll()
+    if not task or task.kind ~= "weigh" then return end
+    local gen = generation
+    local st, err = http("GET", "/api/status")
+    if gen ~= generation or not task or task.kind ~= "weigh" then return end
+    if not st then
+        task.grams = nil
+        s_task_send:set(0)
+        s_task_msg:set("Station not reachable: " .. err)
+        return
+    end
+    local scale = st.scale
+    if type(scale) ~= "table" or not scale.enabled then
+        task.grams = nil
+        s_task_send:set(0)
+        s_task_grams:set("")
+        s_task_msg:set("The station has no scale (LaneTag Station Wi-Fi settings)")
+        return
+    end
+    s_can_tare:set(scale.can_tare and 1 or 0)
+    if scale.grams then
+        task.grams = scale.settled and scale.grams or nil
+        s_task_grams:set(string.format("%.0f g%s", scale.grams, scale.settled and "" or " ..."))
+        s_task_send:set(scale.settled and scale.grams > 0 and 1 or 0)
+        s_task_msg:set(scale.settled and "Put the whole spool on the scale, then Save."
+            or "Waiting for the weight to settle...")
+    else
+        task.grams = nil
+        s_task_send:set(0)
+        s_task_grams:set("")
+        if scale.needs_zero then
+            s_task_msg:set("Empty the scale and tap Zero")
+        elseif scale.state == "connected" and not scale.calibrated then
+            s_task_msg:set("The scale is not calibrated (station web page)")
+        else
+            s_task_msg:set("Scale " .. tostring(scale.state or "off"))
+        end
+    end
+end
+
+local function start_weigh(ctx)
+    local id = math.tointeger(ctx.spool_id)
+    open_task({ kind = "weigh", spool = id }, "Weigh spool #" .. id .. " (" .. trim(ctx.label) .. ")",
+        "Reading the scale...")
+    weigh_poll()
+    task_timer = helix.timer.every(1000, weigh_poll)
+end
+
+-- Scan for this slot: the next new scan goes to it.
+arm_scan = function(scan)
+    local t = task
+    end_task_timer()
+    local target, n, label = t.target, t.slot, t.label
+    task.kind = "assigning"
+    if mode == MODE_PRINTER then
+        -- In a timer: the status update that brought the scan is still running.
+        helix.timer.after(10, function()
+            local script = "NFC_ASSIGN " .. target
+            if not scan.waiting then script = "NFC_PROMPT\n" .. script end
+            local ok, err = helix.gcode(script)
+            if task == t then t.kind = "armed_done" end
+            if task ~= t then return end
+            if ok then
+                task_set(TASK_DONE, "Sent " .. (scan.title ~= "" and scan.title or "the spool") .. " to " .. label)
+            else
+                task_set(TASK_FAILED, tostring(err or "Assign failed"))
+            end
+        end)
+    elseif mode == MODE_STATION then
+        local data, err = http("POST", "/api/assign", station_body({ slot = n }))
+        t.kind = "armed_done"
+        if task ~= t then return end
+        if not data or data.ok == false then
+            task_set(TASK_FAILED, "Assign failed: " .. tostring(err or trim(data and (data.message or data.error))))
+        else
+            task_set(TASK_DONE, trim(data.message) ~= "" and data.message
+                or ("Sent " .. scan.title .. " to " .. label))
+        end
+    end
+end
+
+local function start_arm(ctx)
+    local label = trim(ctx.label)
+    open_task({ kind = "arm", target = slot_target(ctx), slot = slot_number(ctx), label = label },
+        "Scan a spool for " .. label,
+        "Hold the spool's tag to the reader. It goes to " .. label .. ".")
+    if mode == MODE_PRINTER and picker_open() then close_picker() end
+    local left = ARM_SECONDS
+    task_timer = helix.timer.every(1000, function()
+        left = left - 1
+        if not task or task.kind ~= "arm" then return end
+        if left <= 0 then
+            end_task_timer()
+            task.kind = "armed_done"
+            task_set(TASK_FAILED, "No tag was scanned in " .. ARM_SECONDS .. " s")
+        end
+    end)
+end
+
+cancel_task = function()
+    local t = task
+    close_task()
+    if not t then return end
+    if t.kind == "write" then
+        if mode == MODE_PRINTER then
+            helix.gcode("NFC_WRITE_CANCEL")
+        elseif mode == MODE_STATION then
+            http("POST", "/api/write", { cancel = true })
+        end
+    end
+end
+
+helix.ui.on("task_cancel", function() cancel_task() end)
+helix.ui.on("task_close", function() close_task() end)
+
+helix.ui.on("task_tare", function()
+    if not task or task.kind ~= "weigh" then return end
+    local data, err = http("POST", "/api/scale", { tare = true })
+    if not data then helix.ui.toast("Zero failed: " .. err, "error") end
+    weigh_poll()
+end)
+
+helix.ui.on("task_send", function()
+    if not task or task.kind ~= "weigh" or not task.grams then return end
+    local grams = math.floor(task.grams + 0.5)
+    local id = task.spool
+    local res, err = helix.moonraker.call("server.spoolman.proxy", {
+        request_method = "PUT",
+        path = "/v1/spool/" .. id .. "/measure",
+        body = { weight = grams },
+    })
+    if res == nil then
+        task_set(TASK_FAILED, "Spoolman: " .. tostring(err))
+        return
+    end
+    end_task_timer()
+    task.kind = "weighed"
+    s_task_send:set(0)
+    local left = type(res) == "table" and (res.remaining_weight or (res.result or {}).remaining_weight)
+    task_set(TASK_DONE, string.format("Saved %d g for spool #%d%s", grams, id,
+        left and string.format(": %.0f g of filament left", left) or ""))
+end)
+
+local function has_spool(ctx) return ctx.spool_id ~= nil and tonumber(ctx.spool_id) ~= nil end
+local function is_empty(ctx) return trim(ctx.material) == "" and not has_spool(ctx) end
+
+helix.ui.on("can_write_here", function(ctx)
+    if mode == MODE_NONE or is_empty(ctx) then return false end
+    if mode == MODE_STATION and not has_spool(ctx) then
+        return { visible = true, enabled = false, reason = "Needs a Spoolman spool" }
+    end
+    return true
+end)
+
+helix.ui.on("write_here", function(ctx) start_write(ctx) end)
+
+helix.ui.on("can_weigh_here", function(ctx)
+    if not station_base() or not has_spool(ctx) then return false end
+    return true
+end)
+
+helix.ui.on("weigh_here", function(ctx) start_weigh(ctx) end)
+
+helix.ui.on("can_arm_here", function(ctx)
+    if mode == MODE_NONE or not is_empty(ctx) then return false end
+    local ok = (mode == MODE_PRINTER) and slot_target(ctx) or slot_number(ctx)
+    if not ok then return { visible = true, enabled = false, reason = "Use the LaneTag page" } end
+    return true
+end)
+
+helix.ui.on("arm_here", function(ctx) start_arm(ctx) end)
 
 -- The home tile ------------------------------------------------------------------
 

@@ -1,0 +1,51 @@
+<?xml version="1.0"?>
+<component>
+  <!-- One task from the filament slot menu: writing a tag, weighing a
+       spool, or waiting for a scan for one slot. lanetag__task_state is
+       0 working, 1 done, 2 failed; lanetag__task_weigh shows the scale. -->
+  <view extends="overlay_panel" title="LaneTag" bg_color="#card_bg">
+    <lv_obj name="lanetag__task_content"
+            width="100%" flex_grow="1" style_pad_all="#space_md" style_pad_gap="#space_md" flex_flow="column"
+            scrollable="true">
+      <lv_label name="lanetag__task_title"
+                width="100%" bind_text="lanetag__task_title" long_mode="wrap" style_text_font="#font_heading"
+                style_text_color="#text"/>
+      <lv_label name="lanetag__task_grams"
+                width="100%" bind_text="lanetag__task_grams" style_text_font="#font_xl"
+                style_text_align="center" style_text_color="#primary">
+        <bind_flag_if_eq subject="lanetag__task_weigh" flag="hidden" ref_value="0"/>
+      </lv_label>
+      <lv_label name="lanetag__task_msg"
+                width="100%" bind_text="lanetag__task_msg" long_mode="wrap" style_text_font="#font_body"
+                style_text_color="#text_muted"/>
+      <lv_obj name="lanetag__task_spacer" width="100%" flex_grow="1" style_bg_opa="0" style_border_width="0"
+              scrollable="false" clickable="false"/>
+      <lv_obj name="lanetag__task_actions"
+              width="100%" height="content" flex_flow="row_wrap" style_pad_all="0" style_pad_gap="#space_xs"
+              style_flex_main_place="end" style_bg_opa="0" style_border_width="0" scrollable="false">
+        <lv_button name="lanetag__task_btn_tare" width="content" height="content" style_pad_all="#space_sm">
+          <bind_flag_if_eq subject="lanetag__task_weigh" flag="hidden" ref_value="0"/>
+          <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__task_tare"/>
+          <lv_label text="Zero" style_text_font="#font_body" style_text_color="#text"/>
+        </lv_button>
+        <lv_button name="lanetag__task_btn_send" width="content" height="content" style_pad_all="#space_sm"
+                   style_bg_color="#primary">
+          <bind_flag_if_eq subject="lanetag__task_send" flag="hidden" ref_value="0"/>
+          <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__task_send"/>
+          <lv_label text="Save to Spoolman" style_text_font="#font_body" style_text_color="#text"/>
+        </lv_button>
+        <lv_button name="lanetag__task_btn_cancel" width="content" height="content" style_pad_all="#space_sm"
+                   style_bg_color="#danger">
+          <bind_flag_if_not_eq subject="lanetag__task_state" flag="hidden" ref_value="0"/>
+          <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__task_cancel"/>
+          <lv_label text="Cancel" style_text_font="#font_body" style_text_color="#text"/>
+        </lv_button>
+        <lv_button name="lanetag__task_btn_close" width="content" height="content" style_pad_all="#space_sm">
+          <bind_flag_if_eq subject="lanetag__task_state" flag="hidden" ref_value="0"/>
+          <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__task_close"/>
+          <lv_label text="Close" style_text_font="#font_body" style_text_color="#text"/>
+        </lv_button>
+      </lv_obj>
+    </lv_obj>
+  </view>
+</component>

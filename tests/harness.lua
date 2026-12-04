@@ -338,6 +338,62 @@ do
     check(W.overlays == 0, "no picker (web prompt)")
 end
 
+-- 1d. Slot menu: write a tag, scan a spool for an empty slot.
+do
+    print("-- printer mode, write tag + scan for slot")
+    local W = new_world({
+        objects = { "lane_tags ff_nfc", "ff_nfc" },
+        snapshot = { ["lane_tags ff_nfc"] = { version = "0.8.0" },
+                     ff_nfc = { state = "connected", pending = false, screen = "helixscreen",
+                                write = { state = "done", message = "Wrote OpenSpool" } } },
+    })
+    load_plugin()
+    check(W.subscribed.ff_nfc[10] == "write", "subscribed to write")
+    local loaded = { unit = 0, slot = 2, label = "Lane 3", spool_id = 36, material = "PLA" }
+    check(W.handlers.can_write_here(loaded) == true, "write offered")
+    check(W.handlers.can_write_here({ unit = 0, slot = 3, label = "Lane 4" }) == false, "no write on empty slot")
+    W.handlers.write_here(loaded)
+    check(W.gcodes[#W.gcodes] == "NFC_WRITE SPOOL=36 FORMAT=openspool", "write gcode: " .. W.gcodes[#W.gcodes])
+    check(W.opened[#W.opened] == "lanetag__task", "task overlay")
+    -- an earlier write's "done" is not this one
+    W.sub_fn({ ff_nfc = { write = { state = "done", message = "Wrote OpenSpool" } } }, false)
+    check(S(W, "task_state") == 0, "old done ignored")
+    W.sub_fn({ ff_nfc = { write = { state = "waiting", message = "Hold a tag to the reader" } } }, false)
+    check(S(W, "task_msg") == "Hold a tag to the reader", "waiting message")
+    W.sub_fn({ ff_nfc = { write = { state = "waiting", message = "This tag holds Bambu data. Hold another tag to the reader." } } }, false)
+    check(S(W, "task_state") == 0 and S(W, "task_msg"):find("Bambu"), "refused tag shown")
+    W.sub_fn({ ff_nfc = { write = { state = "done", message = "Wrote OpenSpool" } } }, false)
+    check(S(W, "task_state") == 1, "done")
+    W.handlers.task_close()
+    check(not W.last_overlay.is_open(), "closed")
+
+    -- no spool: material, color and brand
+    W.settings.tag_format = "OpenPrintTag"
+    W.handlers.write_here({ unit = 0, slot = 1, label = "Lane 2", material = "PLA+", color = "#D4181C",
+                            brand = "Sunlu Pro" })
+    check(W.gcodes[#W.gcodes] == 'NFC_WRITE MATERIAL=PLA+ COLOR=D4181C BRAND="Sunlu Pro" FORMAT=auto',
+        "material write: " .. W.gcodes[#W.gcodes])
+    W.handlers.task_cancel()
+    check(W.gcodes[#W.gcodes] == "NFC_WRITE_CANCEL", "cancel write")
+
+    -- scan for an empty slot
+    local empty = { unit = 0, slot = 3, label = "Lane 4" }
+    check(W.handlers.can_arm_here(empty) == true, "scan-for-slot on empty slot")
+    check(W.handlers.can_arm_here(loaded) == false, "not on a loaded slot")
+    W.handlers.arm_here(empty)
+    check(W.opened[#W.opened] == "lanetag__task" and S(W, "task_state") == 0, "waiting for a scan")
+    local before = W.overlays
+    local n_after = #(W.after or {})
+    W.sub_fn({ ff_nfc = { pending = true,
+        last = { uid = "04CC", title = "Elegoo PLA Blue", material = "PLA", color = "2050D0", time = 9 },
+        choices = { slots = { { slot = 4, label = "Lane 4", loaded = false } } } } }, false)
+    check(W.overlays == before, "no picker for an armed slot")
+    check(#W.after == n_after + 1, "assign queued")
+    W.after[#W.after].fn()
+    check(W.gcodes[#W.gcodes] == "NFC_ASSIGN SLOT=4", "armed assign: " .. W.gcodes[#W.gcodes])
+    check(S(W, "task_state") == 1, "armed done")
+end
+
 -- 2. Station mode: no lanetag-klipper, address set.
 do
     print("-- station mode")
@@ -392,6 +448,59 @@ do
     check(W.http_log[#W.http_log] == 'POST http://10.0.1.197/api/scale {"tare":true}', "tare POST")
     W.handlers.assign_here({ unit = 0, slot = 0, label = "T0" })
     check(W.http_log[#W.http_log] == 'POST http://10.0.1.197/api/assign {"slot":1}', "slot-menu assign POST")
+end
+
+-- 2b. Station mode: weigh and write from the slot menu.
+do
+    print("-- station mode, weigh + write")
+    local status = {
+        device = "lanetag-ab12", version = "v0.4.0", ip = "10.0.1.197", active = 0,
+        printers = { { name = "AD5X-1" } }, reader = { ok = true, name = "PN532" },
+        scale = { enabled = true, state = "connected", grams = 1230.6, settled = false, can_tare = true, calibrated = true },
+    }
+    local W = new_world({
+        objects = { "extruder" },
+        settings = { station_host = "10.0.1.197" },
+        http = function(method, url)
+            if url:find("/api/status") then return { status = 200, body = "status" } end
+            return { status = 200, body = "ok" }
+        end,
+        decode = function(s)
+            if s == "status" then return status end
+            return { ok = true }
+        end,
+    })
+    load_plugin()
+    local slot = { unit = 0, slot = 0, label = "Slot 1", spool_id = 12, material = "PLA" }
+    check(W.handlers.can_weigh_here(slot) == true, "weigh offered")
+    check(W.handlers.can_weigh_here({ unit = 0, slot = 0, label = "Slot 1", material = "PLA" }) == false,
+        "no weigh without a spool")
+    W.handlers.weigh_here(slot)
+    check(S(W, "task_weigh") == 1 and S(W, "task_grams") == "1231 g ...", "grams: " .. S(W, "task_grams"))
+    check(S(W, "task_send") == 0, "not settled: no save")
+    status.scale.settled = true
+    W.timers[#W.timers].fn()
+    check(S(W, "task_send") == 1, "settled: save")
+    local called
+    helix.moonraker.call = function(method, params)
+        called = { method = method, params = params }
+        return { id = 12, remaining_weight = 870.4 }
+    end
+    W.handlers.task_send()
+    check(called and called.method == "server.spoolman.proxy" and called.params.request_method == "PUT"
+        and called.params.path == "/v1/spool/12/measure" and called.params.body.weight == 1231, "measure PUT")
+    check(S(W, "task_state") == 1 and S(W, "task_msg"):find("870 g"), "saved: " .. S(W, "task_msg"))
+    W.handlers.task_close()
+
+    W.handlers.write_here(slot)
+    check(W.http_log[#W.http_log - 1] == 'POST http://10.0.1.197/api/write {"format":"openspool","spool":12}'
+        or W.http_log[#W.http_log] == 'POST http://10.0.1.197/api/write {"format":"openspool","spool":12}',
+        "station write POST")
+    status.write = { state = "done", message = "Wrote OpenSpool" }
+    W.timers[1].fn()
+    check(S(W, "task_state") == 1, "station write done")
+    check(W.handlers.can_write_here({ unit = 0, slot = 0, label = "Slot 1", material = "PLA" }) ~= true,
+        "station write needs a spool")
 end
 
 -- 3. Nothing found
