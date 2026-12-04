@@ -433,6 +433,22 @@ do
     check(S(W, "task_title") == "Weigh spool #60 (Lane 3)" and S(W, "task_weigh") == 1, "weigh started")
 end
 
+-- 1f. A station without a scale: no Weigh on scale.
+do
+    print("-- printer mode + station without a scale")
+    local W = new_world({
+        objects = { "lane_tags ff_nfc", "ff_nfc" },
+        settings = { station_host = "10.0.1.197" },
+        snapshot = { ["lane_tags ff_nfc"] = { version = "0.8.0" },
+                     ff_nfc = { state = "connected", pending = false, screen = "helixscreen" } },
+        http = function() return { status = 200, body = "status" } end,
+        decode = function() return { reader = { ok = true }, scale = { enabled = false } } end,
+    })
+    load_plugin()
+    check(W.handlers.can_weigh_here({ unit = 0, slot = 0, label = "Lane 1", spool_id = 52 }) == false,
+        "no scale: weigh hidden")
+end
+
 -- 2. Station mode: no lanetag-klipper, address set.
 do
     print("-- station mode")

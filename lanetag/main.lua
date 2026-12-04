@@ -105,6 +105,11 @@ local function remember_assign(n, spool_id)
     if n and id and id > 0 then assigned[n] = id end
 end
 
+-- Whether the Station Wi-Fi has a scale (nil: not known yet). Weigh on
+-- scale only shows when it does. In printer mode a timer asks the station.
+local station_scale = nil
+local scale_timer = nil
+local SCALE_CHECK_MS = 60000
 local task = nil -- {kind = "write" | "weigh" | "arm", ...} while the task overlay is up
 local task_from_status   -- defined with the task overlay, below
 local arm_scan           -- defined with the task overlay, below
@@ -418,6 +423,7 @@ local function station_refresh(st, first)
     end
 
     local scale = st.scale
+    station_scale = type(scale) == "table" and scale.enabled == true
     if type(scale) == "table" and scale.enabled then
         s_scale_on:set(1)
         local text
@@ -639,6 +645,8 @@ local function stop(release)
     generation = generation + 1
     if subscription then subscription:cancel() end
     if poll_timer then poll_timer:cancel() end
+    if scale_timer then scale_timer:cancel() end
+    scale_timer, station_scale = nil, nil
     if lease_timer then
         lease_timer:cancel()
         -- Hand the prompt back to the web UI. Not on unload: no G-code
@@ -680,6 +688,17 @@ local function start()
     end
     if source ~= "Station Wi-Fi" and objects[LANE_TAGS] then
         start_printer(objects)
+        if station_base() then
+            -- Tags come from LaneTag for Klipper; the station only weighs.
+            local function check_scale()
+                local st = http("GET", "/api/status")
+                if gen ~= generation then return end
+                -- An unreachable station keeps what was known.
+                if st then station_scale = type(st.scale) == "table" and st.scale.enabled == true end
+            end
+            check_scale()
+            scale_timer = helix.timer.every(SCALE_CHECK_MS, check_scale)
+        end
     elseif source ~= "LaneTag for Klipper" and station_base() then
         start_station()
     else
@@ -989,6 +1008,7 @@ local function weigh_poll()
         return
     end
     local scale = st.scale
+    station_scale = type(scale) == "table" and scale.enabled == true
     if type(scale) ~= "table" or not scale.enabled then
         task.grams = nil
         s_task_send:set(0)
@@ -1150,7 +1170,7 @@ local function weigh_spool(ctx)
 end
 
 helix.ui.on("can_weigh_here", function(ctx)
-    return station_base() ~= nil and weigh_spool(ctx) ~= nil
+    return station_base() ~= nil and station_scale == true and weigh_spool(ctx) ~= nil
 end)
 
 helix.ui.on("weigh_here", function(ctx)
