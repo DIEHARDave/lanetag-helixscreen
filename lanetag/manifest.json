@@ -8,8 +8,8 @@
   "permissions": ["gcode", "http", "moonraker_write"],
   "memory_mb": 2,
   "icons": {
-    "lanetag__logo": {"src": "icons/logo.png", "fallback": "nfc_variant"},
-    "lanetag__tag": {"src": "icons/tag.png", "fallback": "nfc_variant"},
+    "lanetag__logo": {"src": "icons/logo.png", "fallback": "filament"},
+    "lanetag__tag": {"src": "icons/tag.png", "fallback": "filament"},
     "lanetag__station": {"src": "icons/station.png", "fallback": "wifi"}
   },
   "widgets": [
@@ -38,9 +38,9 @@
     {"key": "open_now", "type": "action", "label": "Open the LaneTag page", "callback": "lanetag__open"}
   ],
   "menu_items": [
-    {"id": "assign", "menu": "filament_slot", "label": "Send last tag here", "icon": "nfc_variant",
+    {"id": "assign", "menu": "filament_slot", "label": "Send last tag here", "icon": "filament",
      "handler": "assign_here", "check": "can_assign_here"},
-    {"id": "arm", "menu": "filament_slot", "label": "Scan a spool for this slot", "icon": "nfc_variant",
+    {"id": "arm", "menu": "filament_slot", "label": "Scan a spool for this slot", "icon": "filament",
      "handler": "arm_here", "check": "can_arm_here"},
     {"id": "write", "menu": "filament_slot", "label": "Write tag", "icon": "pencil",
      "handler": "write_here", "check": "can_write_here"},
