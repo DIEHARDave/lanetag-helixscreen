@@ -1,0 +1,100 @@
+#!/bin/sh
+# LaneTag for HelixScreen: install from this clone.
+#
+# HelixScreen loads plugins from <Moonraker config>/helixscreen/plugins/<id>/.
+# This links helixscreen/plugins/lanetag to the clone's lanetag/ folder, so
+# updating the clone (Moonraker's update manager) updates the plugin. The
+# clone itself stays outside the plugins folder: HelixScreen copies every
+# file of a plugin folder, and Moonraker refuses to open .git folders.
+#
+#   Zmod (AD5X, Creator 5): ENABLE_PLUGIN name=lanetag-helixscreen runs this
+#                           (after the [update_manager lanetag-helixscreen]
+#                           entry in mod_data/user.moonraker.conf).
+#   Any other Klipper printer, FLSUN T1 included, as the user Moonraker runs as:
+#       cd ~ && git clone https://github.com/DIEHARDave/lanetag-helixscreen.git
+#       ~/lanetag-helixscreen/install.sh
+#     Environment: PRINTER_DATA (default ~/printer_data).
+#
+# Running it again is safe. Then turn the plugin on in HelixScreen:
+# Settings > Plugins > LaneTag.
+
+set -eu
+
+NAME=lanetag-helixscreen
+ID=lanetag
+REPO=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+
+msg() { printf '%s: %s\n' "$NAME" "$*"; }
+die() { printf '%s: ERROR: %s\n' "$NAME" "$*" >&2; exit 1; }
+
+[ -f "$REPO/$ID/manifest.json" ] || die "no $ID/manifest.json next to this script"
+
+if [ -n "${CONFIG_DIR:-}" ]; then
+    PLATFORM=custom
+elif [ -d /opt/config/mod_data ]; then
+    PLATFORM=zmod
+    CONFIG_DIR=/opt/config
+elif [ -d /data/ad5x/plugins ]; then
+    die "Kiln OS is not supported by this script yet: copy the lanetag folder to printer_data/config/helixscreen/plugins/ (see README)"
+else
+    PLATFORM=klipper
+    CONFIG_DIR="${PRINTER_DATA:-$HOME/printer_data}/config"
+fi
+[ -d "$CONFIG_DIR" ] || die "$CONFIG_DIR not found (set PRINTER_DATA or CONFIG_DIR)"
+CONFIG_REAL=$(CDPATH= cd -- "$CONFIG_DIR" && pwd -P)
+
+if [ "$PLATFORM" = klipper ] && [ "$(id -u)" -eq 0 ]; then
+    die "run this as the user Moonraker runs as, not root: Moonraker has to update the clone"
+fi
+
+# The link: relative when the clone is inside the config folder (Zmod's
+# mod_data/plugins), so it resolves the same inside and outside Zmod's
+# chroot; absolute otherwise.
+case "$REPO/" in
+    "$CONFIG_REAL"/*) SOURCE="../../${REPO#"$CONFIG_REAL"/}/$ID" ;;
+    *) SOURCE="$REPO/$ID" ;;
+esac
+
+PLUGINS="$CONFIG_REAL/helixscreen/plugins"
+TARGET="$PLUGINS/$ID"
+mkdir -p "$PLUGINS"
+if [ -L "$TARGET" ]; then
+    rm "$TARGET"
+elif [ -e "$TARGET" ]; then
+    # A copy installed by hand: kept next to the plugins folder, not in it
+    # (HelixScreen would see a second plugin).
+    BACKUP="$CONFIG_REAL/helixscreen/$ID-plugin-backup-$(date +%Y%m%d-%H%M%S)"
+    mv "$TARGET" "$BACKUP"
+    msg "moved the copy that was there to $BACKUP"
+fi
+ln -s "$SOURCE" "$TARGET"
+[ -f "$TARGET/manifest.json" ] || die "the link $TARGET -> $SOURCE does not resolve"
+msg "linked $TARGET -> $SOURCE"
+
+if [ "$PLATFORM" = zmod ]; then
+    # Updates come through the [update_manager lanetag-helixscreen] entry
+    # ENABLE_PLUGIN needs in mod_data/user.moonraker.conf.
+    msg "installed. Turn it on in HelixScreen: Settings > Plugins > LaneTag"
+    exit 0
+fi
+
+MOONRAKER_CONF="$CONFIG_REAL/moonraker.conf"
+if [ ! -f "$MOONRAKER_CONF" ]; then
+    msg "no moonraker.conf in $CONFIG_REAL: updates from the web UI are not set up"
+elif grep -q "^\[update_manager $NAME\]" "$MOONRAKER_CONF" \
+        || { grep -q "^\[include $NAME\.conf\]" "$MOONRAKER_CONF" && [ -f "$CONFIG_REAL/$NAME.conf" ]; }; then
+    msg "the update manager entry is already there"
+else
+    sed "s#@REPO@#$REPO#" "$REPO/moonraker/$NAME.conf" > "$CONFIG_REAL/$NAME.conf"
+    if ! grep -q "^\[include $NAME\.conf\]" "$MOONRAKER_CONF"; then
+        cp "$MOONRAKER_CONF" "$MOONRAKER_CONF.$NAME.bak"
+        printf '\n[include %s.conf]\n' "$NAME" >> "$MOONRAKER_CONF"
+    fi
+    msg "added the update manager entry ($NAME.conf); restarting Moonraker"
+    if command -v systemctl > /dev/null 2>&1 && systemctl cat moonraker.service > /dev/null 2>&1; then
+        sudo systemctl restart moonraker || msg "restart Moonraker yourself to see updates in the web UI"
+    else
+        msg "restart Moonraker yourself to see updates in the web UI"
+    fi
+fi
+msg "installed. Turn it on in HelixScreen: Settings > Plugins > LaneTag"

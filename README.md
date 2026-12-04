@@ -45,12 +45,53 @@ The swatch uses the nearest of 25 fixed colors, because HelixScreen plugins cann
 
 ## Install
 
-1. Copy the `lanetag` folder to `printer_data/config/helixscreen/plugins/lanetag/` on the printer. The Mainsail or Fluidd file manager works. No restart is needed: the screen picks the folder up and shows a notice.
-2. On the screen, open **Settings > Plugins > LaneTag** and turn it on. The screen asks you to allow:
+Pick the way that fits your printer. The first two keep the plugin up to date from Mainsail or Fluidd (**Software Updates**, release versions only). They link `helixscreen/plugins/lanetag` to a git clone; the clone stays outside the plugins folder.
+
+### Zmod (Flashforge AD5X, Creator 5)
+
+1. Add this to `mod_data/user.moonraker.conf`:
+
+   ```ini
+   [update_manager lanetag-helixscreen]
+   type: git_repo
+   channel: stable
+   path: /root/printer_data/config/mod_data/plugins/lanetag-helixscreen
+   origin: https://github.com/DIEHARDave/lanetag-helixscreen.git
+   is_system_service: False
+   primary_branch: main
+   ```
+
+2. In the console: `ENABLE_PLUGIN name=lanetag-helixscreen`
+
+`DISABLE_PLUGIN name=lanetag-helixscreen` removes the link again.
+
+### Any other Klipper printer (FLSUN T1 included)
+
+Over SSH, as the user Moonraker runs as (not root):
+
+```sh
+cd ~
+git clone https://github.com/DIEHARDave/lanetag-helixscreen.git
+~/lanetag-helixscreen/install.sh
+```
+
+The script links the plugin, adds the update manager entry (`lanetag-helixscreen.conf`, included from `moonraker.conf`) and restarts Moonraker. If your config is not in `~/printer_data/config`, set `PRINTER_DATA` first. `~/lanetag-helixscreen/uninstall.sh` takes it out again.
+
+### By hand (any printer, Kiln OS included)
+
+Download `lanetag-helixscreen-vX.Y.Z.zip` from the [latest release](https://github.com/DIEHARDave/lanetag-helixscreen/releases/latest), unzip it, and upload the `lanetag` folder to `printer_data/config/helixscreen/plugins/` with the Mainsail or Fluidd file manager. Updates are by hand too.
+
+### Then, on the screen
+
+The screen picks the plugin up by itself (no restart) and shows a notice.
+
+1. Open **Settings > Plugins > LaneTag** and turn it on. The screen asks you to allow:
    - **Send any G-code command:** to run LaneTag for Klipper's `NFC_*` commands.
    - **Connect to servers on your network:** to reach a Station Wi-Fi.
    - **Change printer settings through Moonraker:** to save a weighed spool's weight in Spoolman.
-3. Add the tile: edit the home screen and pick **LaneTag** under **Plugins**.
+2. Add the tile: edit the home screen and pick **LaneTag** under **Plugins**.
+
+An update that asks for a new permission turns the plugin off until you allow it in **Settings > Plugins**; on some HelixScreen versions it starts only after the screen restarts.
 
 ### Using a Station Wi-Fi
 

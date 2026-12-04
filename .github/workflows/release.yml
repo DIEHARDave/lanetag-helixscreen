@@ -1,0 +1,27 @@
+# On a vX.Y.Z tag: a GitHub release with the plugin folder as a zip, for
+# installing by hand (unzip, then upload the lanetag folder to
+# printer_data/config/helixscreen/plugins/).
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the manifest version
+        run: |
+          want="${GITHUB_REF_NAME#v}"
+          have=$(python3 -c 'import json; print(json.load(open("lanetag/manifest.json"))["version"])')
+          [ "$want" = "$have" ] || { echo "tag $GITHUB_REF_NAME but manifest.json says $have"; exit 1; }
+      - name: Zip the plugin folder
+        run: zip -r "lanetag-helixscreen-${GITHUB_REF_NAME}.zip" lanetag
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "lanetag-helixscreen-${GITHUB_REF_NAME}.zip" \
+            --title "LaneTag for HelixScreen $GITHUB_REF_NAME" --generate-notes

@@ -1,0 +1,36 @@
+#!/bin/sh
+# LaneTag for HelixScreen: remove what install.sh added. The clone, and the
+# plugin's settings in HelixScreen, stay.
+#   Zmod: DISABLE_PLUGIN name=lanetag-helixscreen runs this.
+#   Elsewhere: ~/lanetag-helixscreen/uninstall.sh, then delete the clone.
+
+set -eu
+
+NAME=lanetag-helixscreen
+ID=lanetag
+
+msg() { printf '%s: %s\n' "$NAME" "$*"; }
+
+if [ -n "${CONFIG_DIR:-}" ]; then
+    :
+elif [ -d /opt/config/mod_data ]; then
+    CONFIG_DIR=/opt/config
+else
+    CONFIG_DIR="${PRINTER_DATA:-$HOME/printer_data}/config"
+fi
+
+TARGET="$CONFIG_DIR/helixscreen/plugins/$ID"
+if [ -L "$TARGET" ]; then
+    rm "$TARGET"
+    msg "removed $TARGET"
+elif [ -e "$TARGET" ]; then
+    msg "$TARGET is not install.sh's link; left alone"
+fi
+
+MOONRAKER_CONF="$CONFIG_DIR/moonraker.conf"
+if [ -f "$MOONRAKER_CONF" ] && grep -q "^\[include $NAME\.conf\]" "$MOONRAKER_CONF"; then
+    cp "$MOONRAKER_CONF" "$MOONRAKER_CONF.$NAME.bak"
+    sed -i "/^\[include $NAME\.conf\]$/d" "$MOONRAKER_CONF"
+    rm -f "$CONFIG_DIR/$NAME.conf"
+    msg "removed the update manager entry; restart Moonraker"
+fi
