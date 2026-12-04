@@ -100,6 +100,14 @@ The screen picks the plugin up by itself (no restart) and shows a notice.
    - **Change printer settings through Moonraker:** to save a weighed spool's weight in Spoolman.
 2. Add the tile: edit the home screen and pick **LaneTag** under **Plugins**.
 
+### Updates
+
+Update from Mainsail or Fluidd (**lanetag-helixscreen** in the update list). The screen copies a plugin's files only when it connects to Moonraker, or when a file changes under `config/helixscreen/plugins/`. An update changes files in the clone, outside that folder, so the screen does not notice it. To load the new version, do one of these:
+- Restart the screen (or the printer).
+- Restart Moonraker. The screen reconnects and copies the files again.
+
+The copy can take a minute. The screen shows a notice when the new version is loaded.
+
 An update that asks for a new permission turns the plugin off until you allow it in **Settings > Plugins**; on some HelixScreen versions it starts only after the screen restarts.
 
 ### Using a Station Wi-Fi
