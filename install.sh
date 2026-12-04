@@ -50,8 +50,10 @@ fi
 # The link: relative when the clone is inside the config folder (Zmod's
 # mod_data/plugins), so it resolves the same inside and outside Zmod's
 # chroot; absolute otherwise.
-case "$REPO/" in
-    "$CONFIG_REAL"/*) SOURCE="../../${REPO#"$CONFIG_REAL"/}/$ID" ;;
+case "$PLATFORM:$REPO/" in
+    # /opt/config and /usr/data/config are the same folder on Zmod
+    zmod:*/mod_data/plugins/*) SOURCE="../../mod_data/plugins/$(basename "$REPO")/$ID" ;;
+    *:"$CONFIG_REAL"/*) SOURCE="../../${REPO#"$CONFIG_REAL"/}/$ID" ;;
     *) SOURCE="$REPO/$ID" ;;
 esac
 
