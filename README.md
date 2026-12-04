@@ -45,6 +45,8 @@ The swatch uses the nearest of 25 fixed colors, because HelixScreen plugins cann
 | The LaneTag tile on the home screen: the last spool scanned | The LaneTag page (here with a Station Wi-Fi and its scale) |
 | ![HelixScreen's filament panel](docs/screenshots/filament-panel.png) | ![A slot's menu with the LaneTag column](docs/screenshots/slot-menu.png) |
 | Tap a spool in HelixScreen's filament panel... | ...and its menu has a LaneTag column |
+| ![Snapmaker U1 home screen with the LaneTag tile](docs/screenshots/u1-home.png) | |
+| On a Snapmaker U1: the tile shows the spool its toolhead reader just read | |
 
 ## Requirements
 
