@@ -1,7 +1,7 @@
 {
   "name": "lanetag-helixscreen",
   "description": "LaneTag on the HelixScreen touch screen: slot picker, tag writing and weighing from the slot menu",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "author": "DIEHARDave",
   "url": "https://github.com/DIEHARDave/lanetag-helixscreen",
   "requires_os": "1.6",

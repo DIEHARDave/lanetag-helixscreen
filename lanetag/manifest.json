@@ -1,7 +1,7 @@
 {
   "id": "lanetag",
   "name": "LaneTag",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "author": "DIEHARDave",
   "description": "Screen for LaneTag: the spool tag reader of LaneTag for Klipper on this printer, or a LaneTag Station Wi-Fi on the network. Shows the last tag, reads again, sends a tag to a slot, adds spools to Spoolman, writes tags, and weighs spools on the station's scale.",
   "helix_version": ">=1.1.0",
