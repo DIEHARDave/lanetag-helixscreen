@@ -54,7 +54,7 @@ The swatch uses the nearest of 25 fixed colors, because HelixScreen plugins cann
 
 ## Install
 
-Pick the way that fits your printer. The first two keep the plugin up to date from Mainsail or Fluidd (**Software Updates**, release versions only). They link `helixscreen/plugins/lanetag` to a git clone; the clone stays outside the plugins folder.
+Pick the way that fits your printer. The first three keep the plugin up to date from Mainsail or Fluidd (**Software Updates**, release versions only). They link `helixscreen/plugins/lanetag` to a git clone; the clone stays outside the plugins folder.
 
 ### Zmod (Flashforge AD5X, Creator 5)
 
@@ -86,9 +86,25 @@ git clone https://github.com/DIEHARDave/lanetag-helixscreen.git
 
 The script links the plugin, adds the update manager entry (`lanetag-helixscreen.conf`, included from `moonraker.conf`) and restarts Moonraker. If your config is not in `~/printer_data/config`, set `PRINTER_DATA` first. `~/lanetag-helixscreen/uninstall.sh` takes it out again.
 
-### By hand (any printer, Kiln OS included)
+### Kiln OS (Flashforge AD5X)
+
+1. Over SSH, clone it into Kiln's plugins folder as user `klipper`:
+
+   ```sh
+   cd /data/ad5x/plugins
+   su -s /bin/sh klipper -c "git clone https://github.com/DIEHARDave/lanetag-helixscreen.git"
+   ```
+
+2. In the console: `ENABLE_PLUGIN NAME=lanetag-helixscreen ROOT=1`
+
+`ROOT=1` lets the plugin's root script make the link in `config/helixscreen/plugins`. Updates come from Mainsail or Fluidd. `DISABLE_PLUGIN NAME=lanetag-helixscreen` removes the link again.
+
+### By hand (any printer, Snapmaker U1 included)
+
 
 Download `lanetag-helixscreen-vX.Y.Z.zip` from the [latest release](https://github.com/DIEHARDave/lanetag-helixscreen/releases/latest), unzip it, and upload the `lanetag` folder to `printer_data/config/helixscreen/plugins/` with the Mainsail or Fluidd file manager. Updates are by hand too.
+
+On the Snapmaker U1 (PAXX firmware with HelixScreen), upload it to `config/helixscreen/plugins/` the same way. The U1 reads a spool with the reader in its toolhead as it loads, so **Write tag** and **Scan a spool for this slot** are not offered there.
 
 ### Then, on the screen
 

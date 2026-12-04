@@ -1152,8 +1152,16 @@ end)
 local function has_spool(ctx) return ctx.spool_id ~= nil and tonumber(ctx.spool_id) ~= nil end
 local function is_empty(ctx) return trim(ctx.material) == "" and not has_spool(ctx) end
 
+-- A printer whose readers sit in the slots (the Snapmaker U1) reads a spool
+-- as it loads and does not write tags: no Write tag, no Scan for this slot.
+local function slot_reader()
+    if mode ~= MODE_PRINTER then return false end
+    local nfc = nfc_object and status[nfc_object] or {}
+    return nfc.slot_reader == true
+end
+
 helix.ui.on("can_write_here", function(ctx)
-    if mode == MODE_NONE or is_empty(ctx) then return false end
+    if mode == MODE_NONE or is_empty(ctx) or slot_reader() then return false end
     if mode == MODE_STATION and not has_spool(ctx) then
         return { visible = true, enabled = false, reason = "Needs a Spoolman spool" }
     end
@@ -1185,7 +1193,7 @@ helix.ui.on("task_weigh_now", function()
 end)
 
 helix.ui.on("can_arm_here", function(ctx)
-    if mode == MODE_NONE or not is_empty(ctx) then return false end
+    if mode == MODE_NONE or not is_empty(ctx) or slot_reader() then return false end
     local ok = (mode == MODE_PRINTER) and slot_target(ctx) or slot_number(ctx)
     if not ok then return { visible = true, enabled = false, reason = "Use the LaneTag page" } end
     return true

@@ -35,7 +35,7 @@ elif [ -d /opt/config/mod_data ]; then
     PLATFORM=zmod
     CONFIG_DIR=/opt/config
 elif [ -d /data/ad5x/plugins ]; then
-    die "Kiln OS is not supported by this script yet: copy the lanetag folder to printer_data/config/helixscreen/plugins/ (see README)"
+    die "on Kiln OS, install it as a Kiln plugin: ENABLE_PLUGIN NAME=lanetag-helixscreen ROOT=1 (see README)"
 else
     PLATFORM=klipper
     CONFIG_DIR="${PRINTER_DATA:-$HOME/printer_data}/config"

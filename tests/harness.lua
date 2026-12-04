@@ -449,6 +449,21 @@ do
         "no scale: weigh hidden")
 end
 
+-- 1g. Slot readers (Snapmaker U1): no Write tag, no Scan for this slot.
+do
+    print("-- printer mode, slot readers")
+    local W = new_world({
+        objects = { "lane_tags ff_nfc", "ff_nfc" },
+        snapshot = { ["lane_tags ff_nfc"] = { version = "0.8.0" },
+                     ff_nfc = { state = "connected", pending = false, screen = "helixscreen", slot_reader = true } },
+    })
+    load_plugin()
+    check(W.handlers.can_write_here({ unit = 0, slot = 0, label = "Lane 1", spool_id = 52, material = "PLA" }) == false,
+        "slot reader: write hidden")
+    check(W.handlers.can_arm_here({ unit = 0, slot = 1, label = "Lane 2" }) == false,
+        "slot reader: scan-for-slot hidden")
+end
+
 -- 2. Station mode: no lanetag-klipper, address set.
 do
     print("-- station mode")
