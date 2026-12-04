@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo/lanetag-helixscreen-logo-dark.svg">
+  <img alt="LaneTag for HelixScreen" src="docs/logo/lanetag-helixscreen-logo.svg" width="520">
+</picture>
+
 # LaneTag for HelixScreen
 
 A [HelixScreen](https://github.com/prestonbrown/helixscreen) plugin that makes the printer's touch screen the screen of your LaneTag reader.
@@ -76,7 +81,8 @@ In **Settings > Plugins > LaneTag**:
 - `lua tests/harness.lua lanetag` runs the plugin against a fake HelixScreen API and checks both modes. It needs Lua 5.4.
 - To try it in a desktop build of HelixScreen, run `HELIX_PLUGIN_DIR=<this repo> ./build/bin/helix-screen --moonraker ws://<printer>:7125 -vv`.
   HelixScreen's [plugin guide](https://github.com/prestonbrown/helixscreen/blob/main/docs/devel/PLUGIN_DEVELOPMENT.md) has the details.
+- `python docs/logo/make_logo.py ../LaneTag/docs/logo Poppins-Bold.ttf docs/logo [path to chrome]` rebuilds the logos from LaneTag's (with Chrome, also the PNG previews). It needs fontTools and Pillow.
 
 ## License
 
-GPL-3.0
+GPL-3.0. The HelixScreen icon in the logo belongs to the HelixScreen project; see [docs/logo/third-party](docs/logo/third-party/README.md).
