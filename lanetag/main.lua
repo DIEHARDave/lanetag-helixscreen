@@ -69,12 +69,30 @@ for k = 1, MAX_LANES do
 end
 
 -- LaneTag for Klipper 0.8+ hands its slot prompt to a screen that holds a
--- lease (NFC_SCREEN); the plugin renews it while it runs. Each renewal is a
--- line in Moonraker's console history, so it is not often; if HelixScreen
--- stops, the web prompt is back within SCREEN_LEASE seconds.
+-- lease; the plugin renews it while it runs. If HelixScreen stops, the web
+-- prompt is back within SCREEN_LEASE seconds. The lease goes through the
+-- printer.ff_nfc.screen endpoint (LaneTag for Klipper 0.8.1+), which leaves
+-- no line in the Mainsail or Fluidd console; older versions only have the
+-- NFC_SCREEN G-code, which does.
 local SCREEN_CLIENT = "helixscreen"
 local SCREEN_LEASE = 300
 local SCREEN_RENEW_MS = 240000
+local screen_gcode = false  -- the endpoint is missing: use NFC_SCREEN
+
+local function set_screen_lease(lease)
+    if not screen_gcode then
+        local res, err = helix.moonraker.call("printer.ff_nfc.screen",
+            { client = SCREEN_CLIENT, lease = lease })
+        if res ~= nil then return true end
+        local e = tostring(err):lower()
+        if not (e:find("not found", 1, true) or e:find("-32601", 1, true)) then
+            return false, err
+        end
+        screen_gcode = true
+        helix.log.debug("printer.ff_nfc.screen missing; using NFC_SCREEN")
+    end
+    return helix.gcode("NFC_SCREEN CLIENT=" .. SCREEN_CLIENT .. " LEASE=" .. lease)
+end
 
 -- Mode state ---------------------------------------------------------------
 
@@ -560,8 +578,8 @@ end
 local function claim_screen()
     claim_queued = false
     if not want_screen() then return end
-    local ok, err = helix.gcode("NFC_SCREEN CLIENT=" .. SCREEN_CLIENT .. " LEASE=" .. SCREEN_LEASE)
-    if not ok then helix.log.warn("NFC_SCREEN failed: " .. tostring(err)) end
+    local ok, err = set_screen_lease(SCREEN_LEASE)
+    if not ok then helix.log.warn("screen lease failed: " .. tostring(err)) end
 end
 
 printer_picker = function(nfc)
@@ -649,9 +667,9 @@ local function stop(release)
     scale_timer, station_scale = nil, nil
     if lease_timer then
         lease_timer:cancel()
-        -- Hand the prompt back to the web UI. Not on unload: no G-code
-        -- there, and the lease runs out by itself.
-        if release then helix.gcode("NFC_SCREEN CLIENT=" .. SCREEN_CLIENT .. " LEASE=0") end
+        -- Hand the prompt back to the web UI. Not on unload: no Moonraker
+        -- calls there, and the lease runs out by itself.
+        if release then set_screen_lease(0) end
     end
     lease_timer, claim_queued, screen_probed = nil, false, false
     close_picker()

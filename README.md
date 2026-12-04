@@ -146,7 +146,7 @@ In **Settings > Plugins > LaneTag**:
 |---|---|---|
 | Status | Klipper objects `lane_tags ff_nfc` and `ff_nfc` / `flsun_nfc`, live by subscription | `GET /api/status`, polled (every 2 s by default) |
 | Read again | `NFC_RESCAN` | `POST /api/rescan` |
-| Lane picker | Holds `NFC_SCREEN CLIENT=helixscreen LEASE=300` (renewed every 4 minutes) and draws `ff_nfc.choices`; a card runs `NFC_ASSIGN SLOT=` | `GET /api/slots`; a card runs `POST /api/assign` |
+| Lane picker | Holds the screen lease (300 s, renewed every 4 minutes) through `printer.ff_nfc.screen`, which leaves nothing in the Mainsail or Fluidd console; with LaneTag for Klipper 0.8.0 through `NFC_SCREEN CLIENT=helixscreen LEASE=300` and draws `ff_nfc.choices`; a card runs `NFC_ASSIGN SLOT=` | `GET /api/slots`; a card runs `POST /api/assign` |
 | Pick a slot | `NFC_PROMPT` (the tag waits again, the picker opens) | the lane picker |
 | Slot menu item | `NFC_ASSIGN SLOT=` or `LANE=`, after `NFC_PROMPT` when nothing waits | `POST /api/assign` |
 | Cancel | `NFC_CANCEL` | `POST /api/cancel` |

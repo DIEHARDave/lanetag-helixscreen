@@ -43,7 +43,7 @@ end
 
 local function new_world(opts)
     local W = {
-        subjects = {}, handlers = {}, gcodes = {}, http_log = {}, toasts = {},
+        subjects = {}, handlers = {}, gcodes = {}, leases = {}, http_log = {}, toasts = {},
         settings = {
             source = "Auto", station_host = "", station_password = "", station_printer = 0,
             poll_seconds = 2, toast_on_scan = true, open_on_scan = true,
@@ -112,8 +112,14 @@ local function new_world(opts)
             watch = function() end,
         },
         moonraker = {
-            call = function(method)
+            call = function(method, params)
                 if method == "printer.objects.list" then return { objects = opts.objects or {} } end
+                if method == "printer.ff_nfc.screen" then
+                    -- LaneTag for Klipper before 0.8.1 has no endpoint
+                    if opts.no_screen_rpc then return nil, "Method not found" end
+                    table.insert(W.leases, params.client .. " " .. params.lease)
+                    return { screen = params.lease > 0 and params.client or "" }
+                end
                 return nil, "unexpected " .. method
             end,
             query = function(want)
@@ -252,7 +258,8 @@ do
     load_plugin()
     check(W.after and #W.after == 1, "lease claim queued")
     W.after[1].fn()
-    check(W.gcodes[#W.gcodes] == "NFC_SCREEN CLIENT=helixscreen LEASE=300", "claim: " .. tostring(W.gcodes[#W.gcodes]))
+    check(W.leases[#W.leases] == "helixscreen 300", "claim: " .. tostring(W.leases[#W.leases]))
+    check(#W.gcodes == 0, "claim sends no G-code")
     check(#W.timers == 1, "lease renew timer")
     W.sub_fn({ ff_nfc = { screen = "helixscreen" } }, false)
     check(#W.after == 1, "no second claim once held")
@@ -319,7 +326,25 @@ do
     W.after[1].fn()
     check(#W.after == 2, "probe found the field, claim queued")
     W.after[2].fn()
-    check(W.gcodes[#W.gcodes] == "NFC_SCREEN CLIENT=helixscreen LEASE=300", "claimed after probe")
+    check(W.leases[#W.leases] == "helixscreen 300", "claimed after probe")
+end
+
+-- 1b3. LaneTag for Klipper 0.8.0 has no printer.ff_nfc.screen: NFC_SCREEN.
+do
+    print("-- printer mode, lease by G-code")
+    local W = new_world({
+        objects = { "lane_tags ff_nfc", "ff_nfc" },
+        no_screen_rpc = true,
+        snapshot = {
+            ["lane_tags ff_nfc"] = { version = "0.8.0" },
+            ff_nfc = { enabled = true, reader = "PN532", state = "connected", error = "",
+                       pending = false, qr_scanning = false, last = nil, screen = "" },
+        },
+    })
+    load_plugin()
+    W.after[1].fn()
+    check(W.gcodes[#W.gcodes] == "NFC_SCREEN CLIENT=helixscreen LEASE=300", "fallback claim: " .. tostring(W.gcodes[#W.gcodes]))
+    check(#W.leases == 0, "no endpoint lease")
 end
 
 -- 1c. own_prompt off: no lease, no picker
