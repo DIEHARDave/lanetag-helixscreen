@@ -1250,21 +1250,12 @@ helix.ui.on("pa_all", function()
     start_pa("ALL", 0, "Every head with a Spoolman spool, measured again")
 end)
 
-helix.ui.on("can_pa_here", function(ctx)
-    if mode ~= MODE_PRINTER or s_pa_show:get() ~= 1 then return false end
-    if not has_spool(ctx) then return { visible = true, enabled = false, reason = "Needs a Spoolman spool" } end
-    if s_pa_running:get() == 1 then
-        return { visible = true, enabled = false, reason = "A measurement is running" }
-    end
-    if not slot_number(ctx) then return false end
-    return true
-end)
-
-helix.ui.on("pa_here", function(ctx)
-    local n = slot_number(ctx)
-    if not n then return end
-    start_pa(tostring(n - 1), 0, trim(ctx.label) .. " (head " .. n .. ")")
-end)
+-- One head, measured again (HelixScreen allows 4 slot menu items per plugin; these are buttons).
+for n = 1, 4 do
+    helix.ui.on("pa_head_" .. n, function()
+        start_pa(tostring(n - 1), 0, "Head " .. n .. ", measured again")
+    end)
+end
 
 helix.ui.on("can_arm_here", function(ctx)
     if mode == MODE_NONE or not is_empty(ctx) or slot_reader() then return false end

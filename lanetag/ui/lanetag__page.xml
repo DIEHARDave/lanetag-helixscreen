@@ -181,6 +181,22 @@
               <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__pa_all"/>
               <lv_label text="Measure all again" style_text_font="#font_small" style_text_color="#text"/>
             </lv_button>
+            <lv_button name="lanetag__btn_pa_head_1" width="content" height="content" style_pad_all="#space_xs">
+              <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__pa_head_1"/>
+              <lv_label text="Head 1" style_text_font="#font_small" style_text_color="#text"/>
+            </lv_button>
+            <lv_button name="lanetag__btn_pa_head_2" width="content" height="content" style_pad_all="#space_xs">
+              <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__pa_head_2"/>
+              <lv_label text="Head 2" style_text_font="#font_small" style_text_color="#text"/>
+            </lv_button>
+            <lv_button name="lanetag__btn_pa_head_3" width="content" height="content" style_pad_all="#space_xs">
+              <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__pa_head_3"/>
+              <lv_label text="Head 3" style_text_font="#font_small" style_text_color="#text"/>
+            </lv_button>
+            <lv_button name="lanetag__btn_pa_head_4" width="content" height="content" style_pad_all="#space_xs">
+              <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__pa_head_4"/>
+              <lv_label text="Head 4" style_text_font="#font_small" style_text_color="#text"/>
+            </lv_button>
           </lv_obj>
         </ui_card>
       </lv_obj>
