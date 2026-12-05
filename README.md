@@ -35,6 +35,7 @@ It works with either of these:
   - **Weigh on scale** (slots with a Spoolman spool, and a Station Wi-Fi with a scale). An empty slot offers it for the spool this screen last sent there, so you can weigh a spool before loading it; **Scan a spool for this slot** also offers it once the scan is assigned. Put the whole spool on the station's scale; once the weight settles, **Save to Spoolman** stores it as the spool's measured weight. **Zero** tares the scale.
 - **Pressure advance** card on the LaneTag page (Snapmaker U1 and Creator 5 with LaneTag for Klipper's `NFC_PA_CALIBRATE`): **Measure missing** measures every head whose spool has no stored value, **Measure all again** every head with a Spoolman spool, **Head 1** to **Head 4** that head again. After you confirm, the printer measures at the purge position, nothing on the bed, and saves each value in Spoolman. The card shows how far it is; the buttons hide while it runs. (Not in the slot menu: HelixScreen allows a plugin four slot menu items.)
 - **"Read the tag again"** on the tile's gear menu in home edit mode.
+- **Slot spools kept across a reboot (Z-Mod, Creator 5).** With **Keep Spool Info on Eject** off, HelixScreen drops a slot's spool the moment the slot reads empty. The Creator 5's IFS reads its slots empty for a few seconds after Klipper starts, so after a reboot only the loaded slot kept its Spoolman spool. Z-Mod keeps each slot's spool (`afc_spool_lane<n>`) until the slot stays empty for 30 seconds or takes other filament. Every 15 seconds the plugin gives a slot that holds filament its Z-Mod spool back when HelixScreen's record has none. HelixScreen then fills in the rest from Spoolman. **Give a slot back its Z-Mod spool** in the plugin settings turns it off. This is a stopgap until HelixScreen waits out such a blink itself.
 
 The swatch uses the nearest of 25 fixed colors, because HelixScreen plugins cannot draw any color. The page also shows the exact hex value.
 
@@ -170,6 +171,7 @@ In **Settings > Plugins > LaneTag**:
 | Write tag | `NFC_WRITE SPOOL=` (or `MATERIAL= COLOR= BRAND=`) `FORMAT=`, status `ff_nfc.write`; Cancel runs `NFC_WRITE_CANCEL` | `POST /api/write {spool, format}`, status `write`; Cancel posts `{cancel: true}` |
 | Scan for this slot | the next scan runs `NFC_ASSIGN` for the slot | the next scan runs `POST /api/assign` |
 | Measure pressure advance | `NFC_PA_CALIBRATE HEAD=<n>\|ALL MISSING=0\|1 BACKGROUND=1`, progress from status `ff_nfc.pressure_advance.calibration` | not offered |
+| Slot spool restore (Z-Mod) | every 15 s: Klipper `zmod_color.slots[].hasFilament` and `save_variables` `afc_spool_lane<n>`; a Moonraker `lane_data` record without `spool_id` gets it (`server.database.post_item`) | not offered |
 | Weigh on scale | the station's scale (`GET /api/status`, `POST /api/scale {tare}`), then Moonraker `server.spoolman.proxy` `PUT /v1/spool/<id>/measure` | the same |
 
 ## Development

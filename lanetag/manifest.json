@@ -34,6 +34,7 @@
     {"key": "toast_on_scan", "type": "bool", "label": "Show a notice on each scan", "default": true},
     {"key": "own_prompt", "type": "bool", "label": "Lane picker on this screen instead of the web prompt (LaneTag for Klipper)", "default": true},
     {"key": "open_on_scan", "type": "bool", "label": "Open the lane picker when the station waits for a slot", "default": true},
+    {"key": "restore_lane_spools", "type": "bool", "label": "Give a slot back its Z-Mod spool when the screen drops it (Creator 5)", "default": true},
     {"key": "tag_format", "type": "enum", "label": "Tag format to write", "options": ["OpenSpool", "OpenPrintTag"], "default": "OpenSpool"},
     {"key": "open_now", "type": "action", "label": "Open the LaneTag page", "callback": "lanetag__open"}
   ],

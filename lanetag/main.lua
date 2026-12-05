@@ -372,6 +372,79 @@ local function start_printer(objects)
     end)
 end
 
+-- Lane spool restore (a stopgap until HelixScreen waits out a blink) -------
+-- With Keep Spool Info on Eject off, HelixScreen drops a lane's spool the
+-- moment the lane reads empty. The Creator 5's IFS reads its slots empty for
+-- a few seconds after Klipper starts, so a reboot loses the spool of every
+-- slot but the loaded one. Z-Mod keeps each slot's spool in the
+-- afc_spool_lane<n> variable and drops it only when the slot stays empty
+-- for 30 s or takes other filament. While a slot holds filament and Z-Mod
+-- still names its spool, a lane_data record without a spool gets it back;
+-- HelixScreen reads lane_data again within 10 s and fills in the rest from
+-- Spoolman.
+local RESTORE_MS = 15000
+local restore_timer = nil
+
+local function spool_number(v)
+    local id = math.tointeger(tonumber(v))
+    return id and id > 0 and id or nil
+end
+
+local function restore_lane_spools()
+    local found = query_status({
+        webhooks = { "state" },
+        save_variables = { "variables" },
+        zmod_color = { "slots" },
+    })
+    if not found then return end
+    local ready = type(found.webhooks) == "table" and found.webhooks.state == "ready"
+    local slots = type(found.zmod_color) == "table" and found.zmod_color.slots
+    local sv = type(found.save_variables) == "table" and found.save_variables.variables
+    if not ready or type(slots) ~= "table" or type(sv) ~= "table" then return end
+
+    local wanted = {} -- lane index (0-based) -> spool Z-Mod names for it
+    for i, slot in ipairs(slots) do
+        local spool = spool_number(sv["afc_spool_lane" .. i])
+        if type(slot) == "table" and slot.hasFilament == true and spool then
+            wanted[tostring(i - 1)] = spool
+        end
+    end
+    if next(wanted) == nil then return end
+
+    local res, err = helix.moonraker.call("server.database.get_item", { namespace = "lane_data" })
+    if res == nil then
+        helix.log.debug("lane_data not read: " .. tostring(err))
+        return
+    end
+    if type(res.result) == "table" then res = res.result end
+    local records = type(res.value) == "table" and res.value or {}
+    for key, rec in pairs(records) do
+        local lane = type(rec) == "table" and tostring(rec.lane or "") or ""
+        local spool = wanted[lane]
+        if spool and not spool_number(rec.spool_id) then
+            rec.spool_id = spool
+            local ok, perr = helix.moonraker.call("server.database.post_item",
+                { namespace = "lane_data", key = key, value = rec })
+            if ok ~= nil then
+                helix.log.info("lane " .. lane .. " lost its spool while it held filament; "
+                    .. "restored Spoolman spool " .. spool .. " from Z-Mod")
+            else
+                helix.log.warn("lane " .. lane .. " spool not restored: " .. tostring(perr))
+            end
+        end
+    end
+end
+
+local function start_restore()
+    if helix.settings.get("restore_lane_spools") == false then return end
+    local gen = generation
+    local function tick()
+        if gen == generation and mode == MODE_PRINTER then restore_lane_spools() end
+    end
+    tick()
+    restore_timer = helix.timer.every(RESTORE_MS, tick)
+end
+
 local function gcode(script)
     local ok, err = helix.gcode(script)
     if not ok then
@@ -680,6 +753,8 @@ local function stop(release)
     if poll_timer then poll_timer:cancel() end
     if scale_timer then scale_timer:cancel() end
     scale_timer, station_scale = nil, nil
+    if restore_timer then restore_timer:cancel() end
+    restore_timer = nil
     if lease_timer then
         lease_timer:cancel()
         -- Hand the prompt back to the web UI. Not on unload: no Moonraker
@@ -708,6 +783,7 @@ local function start()
         -- the ones that are there.
         local want = { [LANE_TAGS] = { "version" } }
         for _, name in ipairs(NFC_OBJECTS) do want[name] = { "state" } end
+        want.zmod_color = { "total_tools" } -- Z-Mod: the lane spool restore
         local found, res, err = query_status(want)
         if gen ~= generation then return end
         -- An object Klipper does not have comes back empty.
@@ -721,6 +797,7 @@ local function start()
     end
     if source ~= "Station Wi-Fi" and objects[LANE_TAGS] then
         start_printer(objects)
+        if objects.zmod_color then start_restore() end
         if station_base() then
             -- Tags come from LaneTag for Klipper; the station only weighs.
             local function check_scale()
@@ -1278,7 +1355,7 @@ helix.widget("tile", {
 -- Settings ---------------------------------------------------------------------------
 
 for _, key in ipairs({ "source", "station_host", "station_password", "station_printer", "poll_seconds",
-                       "own_prompt" }) do
+                       "own_prompt", "restore_lane_spools" }) do
     helix.settings.on_change(key, function() start() end)
 end
 

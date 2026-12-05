@@ -120,12 +120,16 @@ local function new_world(opts)
                     table.insert(W.leases, params.client .. " " .. params.lease)
                     return { screen = params.lease > 0 and params.client or "" }
                 end
+                if opts.call then return opts.call(method, params) end
                 return nil, "unexpected " .. method
             end,
             query = function(want)
                 local out = {}
                 for _, name in ipairs(opts.objects or {}) do
                     if want[name] then out[name] = { state = "x" } end
+                end
+                for name, fields in pairs(opts.status or {}) do
+                    if want[name] then out[name] = fields end
                 end
                 out.ff_nfc_missing = {}
                 -- HelixScreen 1.2 hands back the whole JSON-RPC message
@@ -614,6 +618,78 @@ do
     check(S(W, "task_state") == 1, "station write done")
     check(W.handlers.can_write_here({ unit = 0, slot = 0, label = "Slot 1", material = "PLA" }) ~= true,
         "station write needs a spool")
+end
+
+-- 2c. Z-Mod lane spool restore: HelixScreen dropped the spools of slots that
+-- read empty for a moment after a reboot; Z-Mod still names them.
+do
+    print("-- Z-Mod lane spool restore")
+    local status = {
+        webhooks = { state = "ready" },
+        zmod_color = { total_tools = 4, slots = {
+            { ID = "1", hasFilament = true }, { ID = "2", hasFilament = true },
+            { ID = "3", hasFilament = false }, { ID = "4", hasFilament = true } } },
+        save_variables = { variables = {
+            afc_spool_lane1 = 102, afc_spool_lane2 = 91, afc_spool_lane3 = 90, afc_spool_lane4 = 0 } },
+    }
+    local db = {
+        T0 = { lane = "0", spool_id = 102, material = "PLA" },
+        T1 = { lane = "1", material = "PLA" },            -- dropped while it holds filament
+        T2 = { lane = "2", material = "PLA" },            -- really empty: Z-Mod drops it in 30 s
+        T3 = { lane = "3", material = "PLA" },            -- Z-Mod has no spool for it
+    }
+    local posts = {}
+    local W = new_world({
+        objects = { "lane_tags ff_nfc", "ff_nfc", "zmod_color" },
+        status = status,
+        snapshot = { ["lane_tags ff_nfc"] = { version = "0.8.2" },
+                     ff_nfc = { enabled = true, state = "connected", reader = "x" } },
+        call = function(method, params)
+            if method == "server.database.get_item" then
+                return { result = { namespace = "lane_data", value = db } }
+            elseif method == "server.database.post_item" then
+                posts[#posts + 1] = params
+                db[params.key] = params.value
+                return { result = { namespace = "lane_data", key = params.key, value = params.value } }
+            end
+            return nil, "unexpected " .. method
+        end,
+    })
+    load_plugin()
+    check(#posts == 1 and posts[1].key == "T1" and posts[1].value.spool_id == 91
+        and posts[1].value.material == "PLA", "lane 1 gets spool 91 back, record kept")
+    check(db.T2.spool_id == nil and db.T3.spool_id == nil, "empty slot and slot without a Z-Mod spool left alone")
+    local restore = W.timers[#W.timers]
+    restore.fn()
+    check(#posts == 1, "no second write once restored")
+
+    db.T0.spool_id = nil
+    status.webhooks.state = "startup"
+    restore.fn()
+    check(#posts == 1, "nothing while Klipper is not ready")
+    status.webhooks.state = "ready"
+    restore.fn()
+    check(#posts == 2 and posts[2].key == "T0" and posts[2].value.spool_id == 102, "loaded lane restored too")
+
+    W.settings.restore_lane_spools = false
+    db.T1.spool_id = nil
+    load_plugin()
+    check(#posts == 2, "setting off: no restore")
+end
+
+-- 2d. Not Z-Mod: no restore timer, no lane_data reads.
+do
+    print("-- no restore without zmod_color")
+    local calls = {}
+    local W = new_world({
+        objects = { "lane_tags ff_nfc", "ff_nfc" },
+        snapshot = { ["lane_tags ff_nfc"] = { version = "0.8.2" }, ff_nfc = { state = "connected" } },
+        call = function(method) calls[#calls + 1] = method; return nil, "x" end,
+    })
+    load_plugin()
+    local db_calls = 0
+    for _, m in ipairs(calls) do if m:find("database", 1, true) then db_calls = db_calls + 1 end end
+    check(db_calls == 0, "no lane_data access")
 end
 
 -- 3. Nothing found
