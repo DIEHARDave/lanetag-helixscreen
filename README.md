@@ -33,6 +33,8 @@ It works with either of these:
     - NTAG tags always get OpenSpool. **Tag format to write** in the settings picks OpenPrintTag for ISO 15693 tags (ICODE SLIX2), which needs a reader that reads them (PN5180, ACR1552U; not the PN532 or ACR122U).
     - A Station Wi-Fi writes only Spoolman spools.
   - **Weigh on scale** (slots with a Spoolman spool, and a Station Wi-Fi with a scale). An empty slot offers it for the spool this screen last sent there, so you can weigh a spool before loading it; **Scan a spool for this slot** also offers it once the scan is assigned. Put the whole spool on the station's scale; once the weight settles, **Save to Spoolman** stores it as the spool's measured weight. **Zero** tares the scale.
+  - **Measure pressure advance** (Snapmaker U1 and Creator 5 with LaneTag for Klipper's `NFC_PA_CALIBRATE`, slots with a Spoolman spool). After you confirm, the printer measures that head at the purge position, nothing on the bed, and saves the value in Spoolman.
+- **Pressure advance** card on the LaneTag page (same printers): **Measure missing** measures every head whose spool has no stored value, **Measure all again** every head with a Spoolman spool. The card shows how far it is; the buttons hide while it runs.
 - **"Read the tag again"** on the tile's gear menu in home edit mode.
 
 The swatch uses the nearest of 25 fixed colors, because HelixScreen plugins cannot draw any color. The page also shows the exact hex value.
@@ -168,6 +170,7 @@ In **Settings > Plugins > LaneTag**:
 | Cancel | `NFC_CANCEL` | `POST /api/cancel` |
 | Write tag | `NFC_WRITE SPOOL=` (or `MATERIAL= COLOR= BRAND=`) `FORMAT=`, status `ff_nfc.write`; Cancel runs `NFC_WRITE_CANCEL` | `POST /api/write {spool, format}`, status `write`; Cancel posts `{cancel: true}` |
 | Scan for this slot | the next scan runs `NFC_ASSIGN` for the slot | the next scan runs `POST /api/assign` |
+| Measure pressure advance | `NFC_PA_CALIBRATE HEAD=<n>\|ALL MISSING=0\|1 BACKGROUND=1`, progress from status `ff_nfc.pressure_advance.calibration` | not offered |
 | Weigh on scale | the station's scale (`GET /api/status`, `POST /api/scale {tare}`), then Moonraker `server.spoolman.proxy` `PUT /v1/spool/<id>/measure` | the same |
 
 ## Development

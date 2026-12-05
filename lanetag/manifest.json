@@ -46,6 +46,8 @@
      "handler": "write_here", "check": "can_write_here"},
     {"id": "weigh", "menu": "filament_slot", "label": "Weigh on scale", "icon": "weight",
      "handler": "weigh_here", "check": "can_weigh_here"},
+    {"id": "pa", "menu": "filament_slot", "label": "Measure pressure advance", "icon": "filament",
+     "handler": "pa_here", "check": "can_pa_here"},
     {"id": "rescan", "menu": "tile", "label": "Read the tag again", "icon": "refresh", "handler": "rescan"}
   ]
 }

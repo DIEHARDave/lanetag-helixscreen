@@ -307,6 +307,30 @@ do
     -- Klipper restarted: the lease is gone, claim again
     W.sub_fn({ ff_nfc = { screen = "" } }, false)
     check(#W.after == 2, "re-claim after restart")
+
+    -- pressure advance card and slot menu
+    check(S(W, "pa_show") == 0, "no PA card without NFC_PA_CALIBRATE")
+    check(W.handlers.can_pa_here({ unit = 0, slot = 1, label = "Toolhead 2", spool_id = 7 }) == false,
+          "no PA menu item without NFC_PA_CALIBRATE")
+    W.sub_fn({ ff_nfc = { pressure_advance = { calibrate = true,
+                                               calibration = { running = false, message = "" } } } }, false)
+    check(S(W, "pa_show") == 1, "PA card shown")
+    check(W.handlers.can_pa_here({ unit = 0, slot = 1, label = "Toolhead 2", spool_id = 7 }) == true,
+          "PA menu item for a slot with a spool")
+    local no_spool = W.handlers.can_pa_here({ unit = 0, slot = 1, label = "Toolhead 2" })
+    check(type(no_spool) == "table" and no_spool.enabled == false, "PA menu item greyed without a spool")
+    W.handlers.pa_here({ unit = 0, slot = 1, label = "Toolhead 2", spool_id = 7 })
+    check(W.last_confirm and W.last_confirm.title == "Measure pressure advance", "PA asks first")
+    W.last_confirm.o.on_confirm()
+    check(W.gcodes[#W.gcodes] == "NFC_PA_CALIBRATE HEAD=1 MISSING=0 BACKGROUND=1",
+          "PA one head: " .. tostring(W.gcodes[#W.gcodes]))
+    W.handlers.pa_missing()
+    W.last_confirm.o.on_confirm()
+    check(W.gcodes[#W.gcodes] == "NFC_PA_CALIBRATE HEAD=ALL MISSING=1 BACKGROUND=1", "PA missing")
+    W.sub_fn({ ff_nfc = { pressure_advance = { calibrate = true,
+                                               calibration = { running = true, message = "PA T1: measuring spool 7" } } } },
+             false)
+    check(S(W, "pa_running") == 1 and S(W, "pa_line") == "PA T1: measuring spool 7", "PA progress shown")
 end
 
 -- 1b2. The snapshot came before Klipper was ready (no fields): the plugin

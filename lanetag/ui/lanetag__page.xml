@@ -156,6 +156,35 @@
         </ui_card>
       </lv_obj>
 
+      <!-- Pressure advance (LaneTag for Klipper with NFC_PA_CALIBRATE: Snapmaker U1, Creator 5) -->
+      <lv_obj name="lanetag__pa_wrap"
+              width="100%" height="content" style_pad_all="0" style_bg_opa="0" style_border_width="0"
+              scrollable="false">
+        <bind_flag_if_eq subject="lanetag__pa_show" flag="hidden" ref_value="0"/>
+        <ui_card name="lanetag__pa_card"
+                 width="100%" height="content" flex_flow="column" style_pad_all="#space_sm"
+                 style_pad_gap="#space_xs">
+          <lv_label name="lanetag__pa_title"
+                    text="Pressure advance" style_text_font="#font_body" style_text_color="#text"/>
+          <lv_label name="lanetag__pa_line"
+                    width="100%" bind_text="lanetag__pa_line" long_mode="wrap" style_text_font="#font_small"
+                    style_text_color="#text_muted"/>
+          <lv_obj name="lanetag__pa_actions"
+                  width="100%" height="content" flex_flow="row_wrap" style_pad_all="0" style_pad_gap="#space_xs"
+                  style_bg_opa="0" style_border_width="0" scrollable="false">
+            <bind_flag_if_eq subject="lanetag__pa_running" flag="hidden" ref_value="1"/>
+            <lv_button name="lanetag__btn_pa_missing" width="content" height="content" style_pad_all="#space_xs">
+              <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__pa_missing"/>
+              <lv_label text="Measure missing" style_text_font="#font_small" style_text_color="#text"/>
+            </lv_button>
+            <lv_button name="lanetag__btn_pa_all" width="content" height="content" style_pad_all="#space_xs">
+              <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__pa_all"/>
+              <lv_label text="Measure all again" style_text_font="#font_small" style_text_color="#text"/>
+            </lv_button>
+          </lv_obj>
+        </ui_card>
+      </lv_obj>
+
       <!-- Station Wi-Fi: scale -->
       <lv_obj name="lanetag__scale_wrap"
               width="100%" height="content" style_pad_all="0" style_bg_opa="0" style_border_width="0"

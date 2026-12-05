@@ -39,6 +39,11 @@ local s_scale_on = helix.subject.int("scale_on", 0)
 local s_scale = helix.subject.string("scale", "")
 local s_can_tare = helix.subject.int("can_tare", 0)
 local s_compact = helix.subject.int("compact", 0)
+-- Pressure advance card (LaneTag for Klipper's NFC_PA_CALIBRATE: Snapmaker U1, Creator 5)
+local PA_IDLE_LINE = "Measures pressure advance for the loaded spools between prints and saves it in Spoolman"
+local s_pa_show = helix.subject.int("pa_show", 0)
+local s_pa_running = helix.subject.int("pa_running", 0)
+local s_pa_line = helix.subject.string("pa_line", PA_IDLE_LINE)
 local s_tall = helix.subject.int("tall", 0)
 
 -- The task overlay (ui/lanetag__task.xml): writing a tag, weighing a spool,
@@ -247,9 +252,19 @@ end
 
 -- Printer mode (LaneTag for Klipper) -----------------------------------------
 
+local function pa_refresh(nfc)
+    local pa = type(nfc.pressure_advance) == "table" and nfc.pressure_advance or {}
+    local cal = type(pa.calibration) == "table" and pa.calibration or {}
+    s_pa_show:set(pa.calibrate == true and 1 or 0)
+    s_pa_running:set(cal.running == true and 1 or 0)
+    local line = trim(cal.message)
+    s_pa_line:set(line ~= "" and line or PA_IDLE_LINE)
+end
+
 local function printer_refresh(first)
     local lt = status[LANE_TAGS] or {}
     local nfc = nfc_object and status[nfc_object] or {}
+    pa_refresh(nfc)
     local version = lt.version and (" " .. lt.version) or ""
     s_source:set("LaneTag for Klipper" .. version)
 
@@ -337,7 +352,7 @@ local function start_printer(objects)
     local want = { [LANE_TAGS] = true }
     if nfc_object then
         want[nfc_object] = { "enabled", "reader", "state", "error", "pending", "qr_scanning", "last",
-                             "screen", "choices", "write" }
+                             "screen", "choices", "write", "pressure_advance" }
     end
     local first = true
     subscription = helix.moonraker.subscribe(want, function(update, snapshot)
@@ -1208,6 +1223,47 @@ helix.ui.on("task_weigh_now", function()
     local t = task
     if not t or not t.weigh_spool then return end
     start_weigh(t.weigh_spool, t.weigh_label or "")
+end)
+
+-- Pressure advance: NFC_PA_CALIBRATE BACKGROUND=1 returns at once; the card follows
+-- printer.ff_nfc.pressure_advance.calibration. The printer heats and moves, so ask first.
+local function start_pa(head, missing, what)
+    if mode ~= MODE_PRINTER or s_pa_show:get() ~= 1 then return end
+    helix.ui.confirm("Measure pressure advance",
+        what .. ". The printer heats each head and measures it at the purge position, nothing on the bed.",
+        {
+            severity = "info",
+            confirm_text = "Measure",
+            on_confirm = function()
+                if gcode("NFC_PA_CALIBRATE HEAD=" .. head .. " MISSING=" .. missing .. " BACKGROUND=1") then
+                    helix.ui.toast("Pressure advance measurement started", "info")
+                end
+            end,
+        })
+end
+
+helix.ui.on("pa_missing", function()
+    start_pa("ALL", 1, "Every head whose spool has no stored value")
+end)
+
+helix.ui.on("pa_all", function()
+    start_pa("ALL", 0, "Every head with a Spoolman spool, measured again")
+end)
+
+helix.ui.on("can_pa_here", function(ctx)
+    if mode ~= MODE_PRINTER or s_pa_show:get() ~= 1 then return false end
+    if not has_spool(ctx) then return { visible = true, enabled = false, reason = "Needs a Spoolman spool" } end
+    if s_pa_running:get() == 1 then
+        return { visible = true, enabled = false, reason = "A measurement is running" }
+    end
+    if not slot_number(ctx) then return false end
+    return true
+end)
+
+helix.ui.on("pa_here", function(ctx)
+    local n = slot_number(ctx)
+    if not n then return end
+    start_pa(tostring(n - 1), 0, trim(ctx.label) .. " (head " .. n .. ")")
 end)
 
 helix.ui.on("can_arm_here", function(ctx)
