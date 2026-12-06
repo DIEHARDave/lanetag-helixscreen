@@ -354,7 +354,7 @@ local function start_printer(objects)
     local want = { [LANE_TAGS] = true }
     if nfc_object then
         want[nfc_object] = { "enabled", "reader", "state", "error", "pending", "qr_scanning", "last",
-                             "screen", "choices", "write", "pressure_advance" }
+                             "screen", "choices", "write", "pressure_advance", "slot_reader" }
     end
     local first = true
     subscription = helix.moonraker.subscribe(want, function(update, snapshot)
