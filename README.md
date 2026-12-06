@@ -101,12 +101,28 @@ The script links the plugin, adds the update manager entry (`lanetag-helixscreen
 
 `ROOT=1` lets the plugin's root script make the link in `config/helixscreen/plugins`. Updates come from Mainsail or Fluidd. `DISABLE_PLUGIN NAME=lanetag-helixscreen` removes the link again.
 
-### By hand (any printer, Snapmaker U1 included)
+### Snapmaker U1 (paxx12's Extended Firmware)
+
+The U1 has no git and its Moonraker has no update manager, so `snapmaker_u1/update.sh` installs and updates the plugin from GitHub. Over SSH, as root:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/DIEHARDave/lanetag-helixscreen/main/snapmaker_u1/update.sh | bash
+```
+
+It downloads the latest release to `/home/lava/printer_data/lanetag-helixscreen`, links `config/helixscreen/plugins/lanetag` to it and tells the screen to copy the files. A copy uploaded by hand is moved to `config/helixscreen/lanetag-plugin-backup-<date>`. To update later:
+
+```sh
+bash /home/lava/printer_data/lanetag-helixscreen/snapmaker_u1/update.sh
+```
+
+It does nothing when the latest release is already installed (`FORCE=1` installs it again). `bash .../snapmaker_u1/update.sh main` takes the newest commit on `main` instead of a release. It refuses to run while a print is running or paused. `uninstall.sh` (as root) removes the link.
+
+The U1 reads a spool with the reader in its toolhead as it loads, so **Write tag** and **Scan a spool for this slot** are not offered there.
+
+### By hand (any printer)
 
 
 Download `lanetag-helixscreen-vX.Y.Z.zip` from the [latest release](https://github.com/DIEHARDave/lanetag-helixscreen/releases/latest), unzip it, and upload the `lanetag` folder to `printer_data/config/helixscreen/plugins/` with the Mainsail or Fluidd file manager. Updates are by hand too.
-
-On the Snapmaker U1 (PAXX firmware with HelixScreen), upload it to `config/helixscreen/plugins/` the same way. The U1 reads a spool with the reader in its toolhead as it loads, so **Write tag** and **Scan a spool for this slot** are not offered there.
 
 ### Then, on the screen
 

@@ -2,6 +2,7 @@
 # LaneTag for HelixScreen: remove what install.sh added. The clone, and the
 # plugin's settings in HelixScreen, stay.
 #   Zmod: DISABLE_PLUGIN name=lanetag-helixscreen runs this.
+#   Snapmaker U1: as root, bash /home/lava/printer_data/lanetag-helixscreen/uninstall.sh
 #   Elsewhere: ~/lanetag-helixscreen/uninstall.sh, then delete the clone.
 
 set -eu
@@ -13,6 +14,8 @@ msg() { printf '%s: %s\n' "$NAME" "$*"; }
 
 if [ -n "${CONFIG_DIR:-}" ]; then
     :
+elif [ -f /usr/local/bin/firmware-config.py ] && [ -d /home/lava/printer_data/config ]; then
+    CONFIG_DIR=/home/lava/printer_data/config
 elif [ -d /opt/config/mod_data ]; then
     CONFIG_DIR=/opt/config
 else

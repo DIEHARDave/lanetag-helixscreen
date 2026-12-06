@@ -10,6 +10,9 @@
 #   Zmod (AD5X, Creator 5): ENABLE_PLUGIN name=lanetag-helixscreen runs this
 #                           (after the [update_manager lanetag-helixscreen]
 #                           entry in mod_data/user.moonraker.conf).
+#   Snapmaker U1 (paxx12's Extended Firmware): as root,
+#       snapmaker_u1/update.sh downloads the release and runs this. The U1
+#       has no git and no update manager: run update.sh again to update.
 #   Any other Klipper printer, FLSUN T1 included, as the user Moonraker runs as:
 #       cd ~ && git clone https://github.com/DIEHARDave/lanetag-helixscreen.git
 #       ~/lanetag-helixscreen/install.sh
@@ -31,6 +34,9 @@ die() { printf '%s: ERROR: %s\n' "$NAME" "$*" >&2; exit 1; }
 
 if [ -n "${CONFIG_DIR:-}" ]; then
     PLATFORM=custom
+elif [ -f /usr/local/bin/firmware-config.py ] && [ -d /home/lava/printer_data/config ]; then
+    PLATFORM=paxx
+    CONFIG_DIR=/home/lava/printer_data/config
 elif [ -d /opt/config/mod_data ]; then
     PLATFORM=zmod
     CONFIG_DIR=/opt/config
@@ -72,6 +78,14 @@ fi
 ln -s "$SOURCE" "$TARGET"
 [ -f "$TARGET/manifest.json" ] || die "the link $TARGET -> $SOURCE does not resolve"
 msg "linked $TARGET -> $SOURCE"
+
+if [ "$PLATFORM" = paxx ]; then
+    # No git and no update manager on the U1: snapmaker_u1/update.sh updates.
+    chown -h lava:lava "$TARGET" 2>/dev/null || true
+    msg "installed. Update with: bash $REPO/snapmaker_u1/update.sh"
+    msg "turn it on in HelixScreen: Settings > Plugins > LaneTag"
+    exit 0
+fi
 
 if [ "$PLATFORM" = zmod ]; then
     # Updates come through the [update_manager lanetag-helixscreen] entry
