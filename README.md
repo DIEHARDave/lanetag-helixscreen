@@ -58,11 +58,23 @@ The swatch uses the nearest of 25 fixed colors, because HelixScreen plugins cann
 
 ## Install
 
-Pick the way that fits your printer.
+Pick the way that fits your printer. Installing from the screen is the simplest.
 
-### From the screen (Printer Plugins)
+### From the screen (Printer Plugins): recommended
 
-If the printer has [Printer Plugins for HelixScreen](https://github.com/DIEHARDave/helix-plugin-manager) (v0.3.0 or newer), open it, go to the **HelixScreen** tab and tap **LaneTag** (**Install**). It downloads the latest release from GitHub into `config/helixscreen/plugins/lanetag`; nothing else is needed. Updates show in the same tab. Then turn it on (below).
+This is the preferred way on every printer. It needs no Software Updates (update manager) entry, no git clone and no SSH.
+
+1. Install [Printer Plugins for HelixScreen](https://github.com/DIEHARDave/helix-plugin-manager) (v0.3.0 or newer).
+2. Open it, go to the **HelixScreen** tab and tap **LaneTag** (**Install**). It downloads the latest release from GitHub into `config/helixscreen/plugins/lanetag`.
+3. Turn LaneTag on (below).
+
+Updates show in the same tab, and Printer Plugins checks for them on a schedule (it can also install them by itself, never during a print).
+
+Needs HelixScreen 1.2 or newer: HelixScreen 1.1.2 crashes on a plugin's request to GitHub, so Printer Plugins doesn't offer the install there. On 1.1, use one of the ways below.
+
+Already installed one of the ways below? Remove it first (Zmod: `DISABLE_PLUGIN NAME=lanetag-helixscreen`, then delete its `[update_manager lanetag-helixscreen]` section and the clone; Kiln OS: `REMOVE_PLUGIN NAME=lanetag-helixscreen`; Snapmaker U1: `uninstall.sh` as root). Your LaneTag settings are kept.
+
+### Other ways
 
 The next three keep the plugin up to date from Mainsail or Fluidd (**Software Updates**, release versions only). They link `helixscreen/plugins/lanetag` to a git clone; the clone stays outside the plugins folder.
 
