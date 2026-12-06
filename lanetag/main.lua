@@ -42,6 +42,7 @@ local s_compact = helix.subject.int("compact", 0)
 -- Pressure advance card (LaneTag for Klipper's NFC_PA_CALIBRATE: Snapmaker U1, Creator 5)
 local PA_IDLE_LINE = "Measures pressure advance for the loaded spools between prints and saves it in Spoolman"
 local s_pa_show = helix.subject.int("pa_show", 0)
+local s_slot_reader = helix.subject.int("slot_reader", 0)
 local s_pa_running = helix.subject.int("pa_running", 0)
 local s_pa_line = helix.subject.string("pa_line", PA_IDLE_LINE)
 local s_tall = helix.subject.int("tall", 0)
@@ -265,6 +266,7 @@ local function printer_refresh(first)
     local lt = status[LANE_TAGS] or {}
     local nfc = nfc_object and status[nfc_object] or {}
     pa_refresh(nfc)
+    s_slot_reader:set(nfc.slot_reader == true and 1 or 0)
     local version = lt.version and (" " .. lt.version) or ""
     s_source:set("LaneTag for Klipper" .. version)
 
@@ -770,6 +772,7 @@ local function stop(release)
     last_key = nil
     set_error("")
     s_scale_on:set(0)
+    s_slot_reader:set(0)
     show_scan(nil)
 end
 
@@ -1263,11 +1266,25 @@ local function has_spool(ctx) return ctx.spool_id ~= nil and tonumber(ctx.spool_
 local function is_empty(ctx) return trim(ctx.material) == "" and not has_spool(ctx) end
 
 -- A printer whose readers sit in the slots (the Snapmaker U1) reads a spool
--- as it loads and does not write tags: no Write tag, no Scan for this slot.
+-- as it loads and does not write tags: no Write tag, and Scan for this slot
+-- reads that slot's own reader again (NFC_RESCAN SLOT=n).
 local function slot_reader()
     if mode ~= MODE_PRINTER then return false end
     local nfc = nfc_object and status[nfc_object] or {}
     return nfc.slot_reader == true
+end
+
+local function read_slot(n)
+    if gcode("NFC_RESCAN SLOT=" .. n) then
+        helix.ui.toast("Reading the tag in slot " .. n .. " again", "info")
+    end
+end
+
+-- Page buttons, one per head (the slot menu holds only 4 items per plugin).
+for n = 1, 4 do
+    helix.ui.on("read_slot_" .. n, function()
+        if slot_reader() then read_slot(n) end
+    end)
 end
 
 helix.ui.on("can_write_here", function(ctx)
@@ -1335,13 +1352,24 @@ for n = 1, 4 do
 end
 
 helix.ui.on("can_arm_here", function(ctx)
-    if mode == MODE_NONE or not is_empty(ctx) or slot_reader() then return false end
+    if slot_reader() then
+        if slot_number(ctx) then return true end
+        return { visible = true, enabled = false, reason = "Use the LaneTag page" }
+    end
+    if mode == MODE_NONE or not is_empty(ctx) then return false end
     local ok = (mode == MODE_PRINTER) and slot_target(ctx) or slot_number(ctx)
     if not ok then return { visible = true, enabled = false, reason = "Use the LaneTag page" } end
     return true
 end)
 
-helix.ui.on("arm_here", function(ctx) start_arm(ctx) end)
+helix.ui.on("arm_here", function(ctx)
+    if slot_reader() then
+        local n = slot_number(ctx)
+        if n then read_slot(n) end
+        return
+    end
+    start_arm(ctx)
+end)
 
 -- The home tile ------------------------------------------------------------------
 

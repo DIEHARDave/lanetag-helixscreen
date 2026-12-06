@@ -496,7 +496,7 @@ do
         "no scale: weigh hidden")
 end
 
--- 1g. Slot readers (Snapmaker U1): no Write tag, no Scan for this slot.
+-- 1g. Slot readers (Snapmaker U1): no Write tag; Scan for this slot reads that slot again.
 do
     print("-- printer mode, slot readers")
     local W = new_world({
@@ -507,8 +507,14 @@ do
     load_plugin()
     check(W.handlers.can_write_here({ unit = 0, slot = 0, label = "Lane 1", spool_id = 52, material = "PLA" }) == false,
         "slot reader: write hidden")
-    check(W.handlers.can_arm_here({ unit = 0, slot = 1, label = "Lane 2" }) == false,
-        "slot reader: scan-for-slot hidden")
+    check(W.handlers.can_arm_here({ unit = 0, slot = 1, label = "Lane 2" }) == true,
+        "slot reader: scan-for-slot shown on an empty slot")
+    check(W.handlers.can_arm_here({ unit = 0, slot = 2, label = "Lane 3", spool_id = 6, material = "PLA" }) == true,
+        "slot reader: scan-for-slot shown on a loaded slot")
+    W.handlers.arm_here({ unit = 0, slot = 2, label = "Lane 3", spool_id = 6, material = "PLA" })
+    check(W.gcodes[#W.gcodes] == "NFC_RESCAN SLOT=3", "slot reader: scan-for-slot reads that slot again")
+    W.handlers.read_slot_2()
+    check(W.gcodes[#W.gcodes] == "NFC_RESCAN SLOT=2", "slot reader: page button reads slot 2 again")
 end
 
 -- 2. Station mode: no lanetag-klipper, address set.

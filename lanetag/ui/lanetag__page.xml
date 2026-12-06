@@ -141,6 +141,28 @@
                           bind_text="lanetag__enable_label" style_text_font="#font_small" style_text_color="#text"/>
               </lv_button>
             </lv_obj>
+            <!-- Readers in the slots (Snapmaker U1): read one slot again -->
+            <lv_obj name="lanetag__slot_read_actions"
+                    width="content" height="content" flex_flow="row_wrap" style_pad_all="0"
+                    style_pad_gap="#space_xs" style_bg_opa="0" style_border_width="0" scrollable="false">
+              <bind_flag_if_eq subject="lanetag__slot_reader" flag="hidden" ref_value="0"/>
+              <lv_button name="lanetag__btn_read_slot_1" width="content" height="content" style_pad_all="#space_xs">
+                <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__read_slot_1"/>
+                <lv_label text="Read slot 1" style_text_font="#font_small" style_text_color="#text"/>
+              </lv_button>
+              <lv_button name="lanetag__btn_read_slot_2" width="content" height="content" style_pad_all="#space_xs">
+                <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__read_slot_2"/>
+                <lv_label text="Read slot 2" style_text_font="#font_small" style_text_color="#text"/>
+              </lv_button>
+              <lv_button name="lanetag__btn_read_slot_3" width="content" height="content" style_pad_all="#space_xs">
+                <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__read_slot_3"/>
+                <lv_label text="Read slot 3" style_text_font="#font_small" style_text_color="#text"/>
+              </lv_button>
+              <lv_button name="lanetag__btn_read_slot_4" width="content" height="content" style_pad_all="#space_xs">
+                <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__read_slot_4"/>
+                <lv_label text="Read slot 4" style_text_font="#font_small" style_text_color="#text"/>
+              </lv_button>
+            </lv_obj>
             <!-- Station Wi-Fi only -->
             <lv_obj name="lanetag__station_actions"
                     width="content" height="content" style_pad_all="0" style_bg_opa="0" style_border_width="0"
