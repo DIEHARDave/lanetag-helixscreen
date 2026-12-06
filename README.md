@@ -58,7 +58,13 @@ The swatch uses the nearest of 25 fixed colors, because HelixScreen plugins cann
 
 ## Install
 
-Pick the way that fits your printer. The first three keep the plugin up to date from Mainsail or Fluidd (**Software Updates**, release versions only). They link `helixscreen/plugins/lanetag` to a git clone; the clone stays outside the plugins folder.
+Pick the way that fits your printer.
+
+### From the screen (Printer Plugins)
+
+If the printer has [Printer Plugins for HelixScreen](https://github.com/DIEHARDave/helix-plugin-manager) (v0.3.0 or newer), open it, go to the **HelixScreen** tab and tap **LaneTag** (**Install**). It downloads the latest release from GitHub into `config/helixscreen/plugins/lanetag`; nothing else is needed. Updates show in the same tab. Then turn it on (below).
+
+The next three keep the plugin up to date from Mainsail or Fluidd (**Software Updates**, release versions only). They link `helixscreen/plugins/lanetag` to a git clone; the clone stays outside the plugins folder.
 
 ### Zmod (Flashforge AD5X, Creator 5)
 
@@ -138,7 +144,7 @@ The screen picks the plugin up by itself (no restart) and shows a notice.
 
 ### Updates
 
-Update from Mainsail or Fluidd (**lanetag-helixscreen** in the update list). The screen copies a plugin's files only when it connects to Moonraker, or when a file changes under `config/helixscreen/plugins/`. An update changes files in the clone, outside that folder, so the screen does not notice it.
+Installed from the screen (Printer Plugins): update it in Printer Plugins' **HelixScreen** tab; the screen loads the new version by itself. Installed as a git clone: update from Mainsail or Fluidd (**lanetag-helixscreen** in the update list). The screen copies a plugin's files only when it connects to Moonraker, or when a file changes under `config/helixscreen/plugins/`. An update changes files in the clone, outside that folder, so the screen does not notice it.
 
 To load the new version, do one of these:
 
