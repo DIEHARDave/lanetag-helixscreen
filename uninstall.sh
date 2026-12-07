@@ -1,6 +1,8 @@
 #!/bin/sh
-# LaneTag for HelixScreen: remove what install.sh added. The clone, and the
-# plugin's settings in HelixScreen, stay.
+# LaneTag for HelixScreen: remove an install made the old way (Zmod plugin,
+# git clone, Snapmaker U1 script), before installing it from Printer Plugins.
+# Those installers are gone; this stays so the old installs can be removed.
+# The clone, and the plugin's settings in HelixScreen, stay.
 #   Zmod: DISABLE_PLUGIN name=lanetag-helixscreen runs this.
 #   Snapmaker U1: as root, bash /home/lava/printer_data/lanetag-helixscreen/uninstall.sh
 #   Elsewhere: ~/lanetag-helixscreen/uninstall.sh, then delete the clone.

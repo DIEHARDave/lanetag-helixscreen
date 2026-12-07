@@ -1,6 +1,7 @@
 #!/bin/sh
-# LaneTag for HelixScreen on Kiln OS, as root: remove the link that
-# root/install.sh made. The plugin's settings in HelixScreen stay.
+# LaneTag for HelixScreen on Kiln OS, as root: remove the link that the old
+# Kiln install made (DISABLE_PLUGIN runs this). The installer is gone: LaneTag
+# is installed from Printer Plugins now. The plugin's settings stay.
 
 TARGET=/home/klipper/printer_data/config/helixscreen/plugins/lanetag
 

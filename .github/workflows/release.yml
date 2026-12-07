@@ -17,8 +17,6 @@ jobs:
           want="${GITHUB_REF_NAME#v}"
           have=$(python3 -c 'import json; print(json.load(open("lanetag/manifest.json"))["version"])')
           [ "$want" = "$have" ] || { echo "tag $GITHUB_REF_NAME but manifest.json says $have"; exit 1; }
-          kiln=$(python3 -c 'import json; print(json.load(open("plugin.json"))["version"])')
-          [ "$want" = "$kiln" ] || { echo "tag $GITHUB_REF_NAME but plugin.json says $kiln"; exit 1; }
       - name: Zip the plugin folder
         run: zip -r "lanetag-helixscreen-${GITHUB_REF_NAME}.zip" lanetag
       - name: Release
