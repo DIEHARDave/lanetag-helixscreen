@@ -35,6 +35,10 @@ local s_enabled = helix.subject.int("enabled", 1)
 local s_enable_label = helix.subject.string("enable_label", "Pause")
 local s_qr = helix.subject.int("qr", 0)
 local s_qr_label = helix.subject.string("qr_label", "QR label")
+-- Whether a camera scan was running at the last update: LaneTag for Klipper
+-- shows no web prompt while this screen holds the lease, so a scan that
+-- ends with qr_error set is reported here.
+local qr_was_scanning = false
 local s_scale_on = helix.subject.int("scale_on", 0)
 local s_scale = helix.subject.string("scale", "")
 local s_can_tare = helix.subject.int("can_tare", 0)
@@ -288,6 +292,10 @@ local function printer_refresh(first)
     s_enabled:set(enabled and 1 or 0)
     s_enable_label:set(enabled and "Pause" or "Resume")
     s_qr:set(nfc.qr_scanning and 1 or 0)
+    if qr_was_scanning and not nfc.qr_scanning and trim(nfc.qr_error) ~= "" then
+        helix.ui.toast("QR label: " .. trim(nfc.qr_error), "error")
+    end
+    qr_was_scanning = nfc.qr_scanning == true
     s_qr_label:set(nfc.qr_scanning and "Stop QR" or "QR label")
 
     task_from_status(nfc.write)
@@ -353,7 +361,7 @@ local function start_printer(objects)
     end
     local want = { [LANE_TAGS] = true }
     if nfc_object then
-        want[nfc_object] = { "enabled", "reader", "state", "error", "pending", "qr_scanning", "last",
+        want[nfc_object] = { "enabled", "reader", "state", "error", "pending", "qr_scanning", "qr_error", "last",
                              "screen", "choices", "write", "pressure_advance", "slot_reader" }
     end
     local first = true

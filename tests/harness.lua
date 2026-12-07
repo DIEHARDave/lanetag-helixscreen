@@ -385,6 +385,24 @@ do
     check(W.overlays == 0, "no picker (web prompt)")
 end
 
+-- 1c2. QR scan with the lease held: no web prompt, so a failed scan is a toast.
+do
+    print("-- printer mode, QR scan fails")
+    local W = new_world({
+        objects = { "lane_tags ff_nfc", "ff_nfc" },
+        snapshot = { ["lane_tags ff_nfc"] = { version = "0.8.0" },
+                     ff_nfc = { state = "connected", pending = false, screen = "helixscreen",
+                                qr_scanning = false, qr_error = "" } },
+    })
+    load_plugin()
+    W.sub_fn({ ff_nfc = { qr_scanning = true } }, false)
+    check(#W.toasts == 0, "no toast while scanning")
+    W.sub_fn({ ff_nfc = { qr_scanning = false, qr_error = "No QR code found" } }, false)
+    check(W.toasts[#W.toasts] == "error: QR label: No QR code found", "toast on failed QR scan")
+    W.sub_fn({ ff_nfc = { state = "connected" } }, false)
+    check(#W.toasts == 1, "toast once")
+end
+
 -- 1d. Slot menu: write a tag, scan a spool for an empty slot.
 do
     print("-- printer mode, write tag + scan for slot")
@@ -395,7 +413,7 @@ do
                                 write = { state = "done", message = "Wrote OpenSpool" } } },
     })
     load_plugin()
-    check(W.subscribed.ff_nfc[10] == "write", "subscribed to write")
+    check(W.subscribed.ff_nfc[11] == "write", "subscribed to write")
     local loaded = { unit = 0, slot = 2, label = "Lane 3", spool_id = 36, material = "PLA" }
     check(W.handlers.can_write_here(loaded) == true, "write offered")
     check(W.handlers.can_write_here({ unit = 0, slot = 3, label = "Lane 4" }) == false, "no write on empty slot")
