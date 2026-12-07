@@ -11,6 +11,7 @@
 #   curl -fsSL .../manual-install.sh | sh -s v0.3.0       (a given release)
 # On Zmod (no curl outside its own root):
 #   wget -qO- https://raw.githubusercontent.com/DIEHARDave/lanetag-helixscreen/main/manual-install.sh | sh
+# On Kiln OS (no curl; its wget has no HTTPS), download it with python3 first.
 # From a clone or an unzipped release, it copies the lanetag folder next to it:
 #   sh manual-install.sh
 #
@@ -58,10 +59,13 @@ fetch() {   # fetch URL FILE
         # Zmod: the system's busybox wget can't talk to GitHub; the curl in
         # Zmod's own root can.
         chroot "$ZMOD_ROOT" curl -fsSL "$1" > "$2"
+    elif command -v python3 > /dev/null 2>&1; then
+        # Kiln OS: busybox wget there has no HTTPS.
+        python3 -c 'import sys, urllib.request; sys.stdout.buffer.write(urllib.request.urlopen(sys.argv[1], timeout=60).read())' "$1" > "$2"
     elif command -v wget > /dev/null 2>&1; then
         wget -q -O "$2" "$1"
     else
-        die "needs curl or wget"
+        die "needs curl, python3 or wget"
     fi
 }
 
@@ -110,10 +114,11 @@ if [ -e "$TARGET" ]; then
 fi
 mv "$PLUGINS/.$ID.new" "$TARGET"
 
-# Run as root: give the files the plugins folder's owner (lava on the U1,
+# Run as root: give the files the config folder's owner (lava on the U1,
 # klipper on Kiln OS), so Moonraker can update and remove them.
 if [ "$(id -u)" -eq 0 ]; then
-    OWNER=$(ls -ld "$PLUGINS" | awk '{print $3":"$4}')
+    OWNER=$(ls -ld "$CONFIG_DIR/" | awk '{print $3":"$4}')
+    chown "$OWNER" "$CONFIG_DIR/helixscreen" "$PLUGINS" 2> /dev/null || true
     chown -R "$OWNER" "$TARGET" 2> /dev/null || true
 fi
 

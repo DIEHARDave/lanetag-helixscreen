@@ -80,11 +80,13 @@ Without Printer Plugins, nothing checks for updates: install again to update.
 curl -fsSL https://raw.githubusercontent.com/DIEHARDave/lanetag-helixscreen/main/manual-install.sh | sh
 ```
 
-On Zmod, which has no `curl` outside its own root, use `wget -qO- ` in place of `curl -fsSL `. It copies the latest release into `config/helixscreen/plugins/lanetag`; add `-s vX.Y.Z` after `sh` for a given release. The copy that was there is kept in `config/helixscreen/lanetag-plugin-previous`. It adds no update entry.
+On Zmod, which has no `curl` outside its own root, use `wget -qO- ` in place of `curl -fsSL `. On Kiln OS (no `curl`, and its `wget` has no HTTPS), download it with Python first: `python3 -c 'import urllib.request as u; u.urlretrieve("https://raw.githubusercontent.com/DIEHARDave/lanetag-helixscreen/main/manual-install.sh", "/tmp/mi.sh")' && sh /tmp/mi.sh`. It copies the latest release into `config/helixscreen/plugins/lanetag`; add `-s vX.Y.Z` after `sh` for a given release. The copy that was there is kept in `config/helixscreen/lanetag-plugin-previous`. It adds no update entry.
 
 **Without SSH:** download `lanetag-helixscreen-vX.Y.Z.zip` from the [latest release](https://github.com/DIEHARDave/lanetag-helixscreen/releases/latest), unzip it, and upload the `lanetag` folder to `printer_data/config/helixscreen/plugins/` with the Mainsail or Fluidd file manager.
 
 Install Printer Plugins later and its HelixScreen tab finds this copy and updates it.
+
+[LaneTag for Klipper](https://github.com/DIEHARDave/lanetag-klipper)'s installers run this script once too, when the printer has HelixScreen.
 
 ### Installed the old way?
 
