@@ -52,21 +52,24 @@ WORK=$(mktemp -d "${TMPDIR:-/tmp}/$NAME.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT INT TERM
 
 ZMOD_ROOT=/usr/data/.mod/.zmod
+# Each way to download, in turn, until one works: some printers have one
+# that can't do HTTPS to GitHub (the Creator 5's system curl has no CA
+# certificates, Zmod's busybox wget fails, Kiln OS's wget has no HTTPS).
 fetch() {   # fetch URL FILE
-    if command -v curl > /dev/null 2>&1; then
-        curl -fsSL -o "$2" "$1"
-    elif [ -x "$ZMOD_ROOT/usr/bin/curl" ]; then
-        # Zmod: the system's busybox wget can't talk to GitHub; the curl in
-        # Zmod's own root can.
-        chroot "$ZMOD_ROOT" curl -fsSL "$1" > "$2"
-    elif command -v python3 > /dev/null 2>&1; then
-        # Kiln OS: busybox wget there has no HTTPS.
-        python3 -c 'import sys, urllib.request; sys.stdout.buffer.write(urllib.request.urlopen(sys.argv[1], timeout=60).read())' "$1" > "$2"
-    elif command -v wget > /dev/null 2>&1; then
-        wget -q -O "$2" "$1"
-    else
-        die "needs curl, python3 or wget"
+    if command -v curl > /dev/null 2>&1 && curl -fsSL -o "$2" "$1" 2> /dev/null; then
+        return 0
     fi
+    # Zmod: the curl in Zmod's own root can.
+    if [ -x "$ZMOD_ROOT/usr/bin/curl" ] && chroot "$ZMOD_ROOT" curl -fsSL "$1" > "$2" 2> /dev/null; then
+        return 0
+    fi
+    if command -v python3 > /dev/null 2>&1 && python3 -c 'import sys, urllib.request; sys.stdout.buffer.write(urllib.request.urlopen(sys.argv[1], timeout=60).read())' "$1" > "$2" 2> /dev/null; then
+        return 0
+    fi
+    if command -v wget > /dev/null 2>&1 && wget -q -O "$2" "$1" 2> /dev/null; then
+        return 0
+    fi
+    return 1
 }
 
 HERE=""
@@ -104,6 +107,17 @@ fi
 # Copy beside the plugins folder, then swap, so HelixScreen never sees half
 # a plugin. The copy that was there is kept, outside the plugins folder
 # (HelixScreen would load a second plugin from inside it).
+# The owner for what this writes, when run as root: that of HelixScreen's
+# folder (lava on the U1, klipper on Kiln OS, root on Zmod), else of the
+# config folder. Only folders made here get it, besides the plugin.
+if [ -d "$CONFIG_DIR/helixscreen" ]; then
+    OWNER=$(ls -ld "$CONFIG_DIR/helixscreen/" | awk '{print $3":"$4}')
+else
+    OWNER=$(ls -ld "$CONFIG_DIR/" | awk '{print $3":"$4}')
+fi
+NEW_DIRS=""
+[ -d "$CONFIG_DIR/helixscreen" ] || NEW_DIRS="$CONFIG_DIR/helixscreen"
+[ -d "$PLUGINS" ] || NEW_DIRS="$NEW_DIRS $PLUGINS"
 mkdir -p "$PLUGINS"
 rm -rf "$PLUGINS/.$ID.new"
 cp -R "$SRC" "$PLUGINS/.$ID.new"
@@ -114,11 +128,12 @@ if [ -e "$TARGET" ]; then
 fi
 mv "$PLUGINS/.$ID.new" "$TARGET"
 
-# Run as root: give the files the config folder's owner (lava on the U1,
-# klipper on Kiln OS), so Moonraker can update and remove them.
+# Readable by Moonraker, whatever the archive's modes were (busybox unzip
+# can leave folders 700).
+chmod -R u+rwX,go+rX "$TARGET"
 if [ "$(id -u)" -eq 0 ]; then
-    OWNER=$(ls -ld "$CONFIG_DIR/" | awk '{print $3":"$4}')
-    chown "$OWNER" "$CONFIG_DIR/helixscreen" "$PLUGINS" 2> /dev/null || true
+    # shellcheck disable=SC2086
+    [ -z "$NEW_DIRS" ] || chown "$OWNER" $NEW_DIRS 2> /dev/null || true
     chown -R "$OWNER" "$TARGET" 2> /dev/null || true
 fi
 
