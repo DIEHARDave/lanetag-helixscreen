@@ -103,7 +103,7 @@ Earlier versions also installed as a Zmod or Kiln plugin, a git clone, or with a
 
 The screen picks the plugin up by itself (no restart) and shows a notice.
 
-1. Open **Settings > Plugins > LaneTag** and turn it on. The screen asks you to allow:
+1. Open **Settings > Plugins > LaneTag-Helix** and turn it on. The screen asks you to allow:
    - **Send any G-code command:** to run LaneTag for Klipper's `NFC_*` commands.
    - **Connect to servers on your network:** to reach a Station Wi-Fi.
    - **Change printer settings through Moonraker:** to save a weighed spool's weight in Spoolman.
@@ -117,7 +117,7 @@ An update that asks for a new permission turns the plugin off until you allow it
 
 ### Using a Station Wi-Fi
 
-In **Settings > Plugins > LaneTag**:
+In **Settings > Plugins > LaneTag-Helix**:
 
 - **Station Wi-Fi address:** the station's IP address or name, for example `10.0.1.197`.
 - **Station web password:** only needed if you set one on the station's web page.
