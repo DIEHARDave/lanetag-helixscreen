@@ -11,8 +11,12 @@
 
 local palette = require("palette")
 
-local LANE_TAGS = "lane_tags ff_nfc"
-local NFC_OBJECTS = { "ff_nfc", "flsun_nfc" }
+-- LaneTag for Klipper's objects: lanetag_klipper from v0.12; up to v0.11
+-- ff_nfc ([flsun_nfc] on the FLSUN T1) and "lane_tags ff_nfc". start()
+-- picks the ones the printer has.
+local LANE_TAGS_NAMES = { "lane_tags lanetag_klipper", "lane_tags ff_nfc" }
+local LANE_TAGS = LANE_TAGS_NAMES[1]
+local NFC_OBJECTS = { "lanetag_klipper", "ff_nfc", "flsun_nfc" }
 
 local MODE_NONE, MODE_PRINTER, MODE_STATION = 0, 1, 2
 
@@ -81,7 +85,8 @@ end
 -- LaneTag for Klipper 0.8+ hands its slot prompt to a screen that holds a
 -- lease; the plugin renews it while it runs. If HelixScreen stops, the web
 -- prompt is back within SCREEN_LEASE seconds. The lease goes through the
--- printer.ff_nfc.screen endpoint (LaneTag for Klipper 0.8.1+), which leaves
+-- printer.lanetag_klipper.screen endpoint (printer.ff_nfc.screen in
+-- LaneTag for Klipper 0.8.1 to 0.11), which leaves
 -- no line in the Mainsail or Fluidd console; older versions only have the
 -- NFC_SCREEN G-code, which does.
 local SCREEN_CLIENT = "helixscreen"
@@ -89,9 +94,18 @@ local SCREEN_LEASE = 300
 local SCREEN_RENEW_MS = 240000
 local screen_gcode = false  -- the endpoint is missing: use NFC_SCREEN
 
+local nfc_object = nil -- printer mode: LaneTag for Klipper's object (NFC_OBJECTS)
+
+-- The endpoint's prefix: lanetag_klipper once the printer runs under that
+-- name, else ff_nfc (also the FLSUN T1's flsun_nfc).
+local function screen_endpoint()
+    return nfc_object == "lanetag_klipper" and "printer.lanetag_klipper.screen"
+        or "printer.ff_nfc.screen"
+end
+
 local function set_screen_lease(lease)
     if not screen_gcode then
-        local res, err = helix.moonraker.call("printer.ff_nfc.screen",
+        local res, err = helix.moonraker.call(screen_endpoint(),
             { client = SCREEN_CLIENT, lease = lease })
         if res ~= nil then return true end
         local e = tostring(err):lower()
@@ -99,7 +113,7 @@ local function set_screen_lease(lease)
             return false, err
         end
         screen_gcode = true
-        helix.log.debug("printer.ff_nfc.screen missing; using NFC_SCREEN")
+        helix.log.debug(screen_endpoint() .. " missing; using NFC_SCREEN")
     end
     return helix.gcode("NFC_SCREEN CLIENT=" .. SCREEN_CLIENT .. " LEASE=" .. lease)
 end
@@ -110,7 +124,6 @@ local mode = MODE_NONE
 local generation = 0 -- bumps on every restart, so stale async work stops
 local subscription = nil
 local poll_timer = nil
-local nfc_object = nil
 local status = {} -- printer mode: {[object] = {field = value}}
 local station = { status = nil, slots = {}, last_scan_id = nil }
 local last_key = nil -- identity of the scan shown, to spot a new one
@@ -587,7 +600,7 @@ end
 -- The lane picker ---------------------------------------------------------------
 --
 -- One overlay for both sources. Printer mode fills it from lanetag-klipper's
--- ff_nfc.choices while a scan waits; station mode from the station's
+-- the plugin object's choices while a scan waits; station mode from the station's
 -- /api/slots. A tap on card k assigns picker_slots[k].
 
 local picker = nil       -- overlay handle while open
@@ -792,7 +805,8 @@ local function start()
     if source ~= "Station Wi-Fi" then
         -- Klipper leaves out objects it does not have, so the answer names
         -- the ones that are there.
-        local want = { [LANE_TAGS] = { "version" } }
+        local want = {}
+        for _, name in ipairs(LANE_TAGS_NAMES) do want[name] = { "version" } end
         for _, name in ipairs(NFC_OBJECTS) do want[name] = { "state" } end
         want.zmod_color = { "total_tools" } -- Z-Mod: the lane spool restore
         local found, res, err = query_status(want)
@@ -802,6 +816,9 @@ local function start()
             for name, fields in pairs(found) do
                 if type(fields) == "table" and next(fields) ~= nil then objects[name] = true end
             end
+        end
+        for i = #LANE_TAGS_NAMES, 1, -1 do
+            if objects[LANE_TAGS_NAMES[i]] then LANE_TAGS = LANE_TAGS_NAMES[i] end
         end
         helix.log.debug("LaneTag for Klipper objects: " .. (helix.json.encode(res or {}):sub(1, 200))
             .. (err and (" error " .. tostring(err)) or ""))
@@ -1004,7 +1021,7 @@ end)
 -- Filament slot menu: write a tag, weigh, scan for this slot -------------------
 --
 -- One overlay follows each task. A tag write runs in LaneTag for Klipper
--- (NFC_WRITE, status ff_nfc.write) or on the station (/api/write, status
+-- (NFC_WRITE, status lanetag_klipper.write) or on the station (/api/write, status
 -- write); weighing reads the station's scale and stores the weight in
 -- Spoolman through Moonraker; "scan for this slot" sends the next scan there.
 
@@ -1063,7 +1080,7 @@ local function param(value)
     return value
 end
 
--- ff_nfc.write or the station's write, while a write task is up.
+-- lanetag_klipper.write or the station's write, while a write task is up.
 task_from_status = function(w)
     if not task or task.kind ~= "write" or type(w) ~= "table" then return end
     local state = w.state
@@ -1328,7 +1345,7 @@ helix.ui.on("task_weigh_now", function()
 end)
 
 -- Pressure advance: NFC_PA_CALIBRATE BACKGROUND=1 returns at once; the card follows
--- printer.ff_nfc.pressure_advance.calibration. The printer heats and moves, so ask first.
+-- printer.lanetag_klipper.pressure_advance.calibration. The printer heats and moves, so ask first.
 local function start_pa(head, missing, what)
     if mode ~= MODE_PRINTER or s_pa_show:get() ~= 1 then return end
     helix.ui.confirm("Measure pressure advance",

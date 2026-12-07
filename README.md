@@ -128,15 +128,15 @@ In **Settings > Plugins > LaneTag-Helix**:
 
 | | LaneTag for Klipper | Station Wi-Fi |
 |---|---|---|
-| Status | Klipper objects `lane_tags ff_nfc` and `ff_nfc` / `flsun_nfc`, live by subscription | `GET /api/status`, polled (every 2 s by default) |
+| Status | Klipper objects `lane_tags lanetag_klipper` and `lanetag_klipper` (LaneTag for Klipper 0.12+; before: `lane_tags ff_nfc` and `ff_nfc` / `flsun_nfc`), live by subscription | `GET /api/status`, polled (every 2 s by default) |
 | Read again | `NFC_RESCAN` | `POST /api/rescan` |
-| Lane picker | Holds the screen lease (300 s, renewed every 4 minutes) through `printer.ff_nfc.screen`, which leaves nothing in the Mainsail or Fluidd console; with LaneTag for Klipper 0.8.0 through `NFC_SCREEN CLIENT=helixscreen LEASE=300` and draws `ff_nfc.choices`; a card runs `NFC_ASSIGN SLOT=` | `GET /api/slots`; a card runs `POST /api/assign` |
+| Lane picker | Holds the screen lease (300 s, renewed every 4 minutes) through `printer.lanetag_klipper.screen` (`printer.ff_nfc.screen` before 0.12), which leaves nothing in the Mainsail or Fluidd console; with LaneTag for Klipper 0.8.0 through `NFC_SCREEN CLIENT=helixscreen LEASE=300` and draws the object's `choices`; a card runs `NFC_ASSIGN SLOT=` | `GET /api/slots`; a card runs `POST /api/assign` |
 | Pick a slot | `NFC_PROMPT` (the tag waits again, the picker opens) | the lane picker |
 | Slot menu item | `NFC_ASSIGN SLOT=` or `LANE=`, after `NFC_PROMPT` when nothing waits | `POST /api/assign` |
 | Cancel | `NFC_CANCEL` | `POST /api/cancel` |
-| Write tag | `NFC_WRITE SPOOL=` (or `MATERIAL= COLOR= BRAND=`) `FORMAT=`, status `ff_nfc.write`; Cancel runs `NFC_WRITE_CANCEL` | `POST /api/write {spool, format}`, status `write`; Cancel posts `{cancel: true}` |
+| Write tag | `NFC_WRITE SPOOL=` (or `MATERIAL= COLOR= BRAND=`) `FORMAT=`, status `lanetag_klipper.write`; Cancel runs `NFC_WRITE_CANCEL` | `POST /api/write {spool, format}`, status `write`; Cancel posts `{cancel: true}` |
 | Scan for this slot | the next scan runs `NFC_ASSIGN` for the slot | the next scan runs `POST /api/assign` |
-| Measure pressure advance | `NFC_PA_CALIBRATE HEAD=<n>\|ALL MISSING=0\|1 BACKGROUND=1`, progress from status `ff_nfc.pressure_advance.calibration` | not offered |
+| Measure pressure advance | `NFC_PA_CALIBRATE HEAD=<n>\|ALL MISSING=0\|1 BACKGROUND=1`, progress from status `lanetag_klipper.pressure_advance.calibration` | not offered |
 | Slot spool restore (Z-Mod) | every 15 s: Klipper `zmod_color.slots[].hasFilament` and `save_variables` `afc_spool_lane<n>`; a Moonraker `lane_data` record without `spool_id` gets it (`server.database.post_item`) | not offered |
 | Weigh on scale | the station's scale (`GET /api/status`, `POST /api/scale {tare}`), then Moonraker `server.spoolman.proxy` `PUT /v1/spool/<id>/measure` | the same |
 

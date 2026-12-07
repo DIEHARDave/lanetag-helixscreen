@@ -114,9 +114,10 @@ local function new_world(opts)
         moonraker = {
             call = function(method, params)
                 if method == "printer.objects.list" then return { objects = opts.objects or {} } end
-                if method == "printer.ff_nfc.screen" then
+                if method == "printer.ff_nfc.screen" or method == "printer.lanetag_klipper.screen" then
                     -- LaneTag for Klipper before 0.8.1 has no endpoint
                     if opts.no_screen_rpc then return nil, "Method not found" end
+                    W.lease_method = method
                     table.insert(W.leases, params.client .. " " .. params.lease)
                     return { screen = params.lease > 0 and params.client or "" }
                 end
@@ -714,6 +715,28 @@ do
     local db_calls = 0
     for _, m in ipairs(calls) do if m:find("database", 1, true) then db_calls = db_calls + 1 end end
     check(db_calls == 0, "no lane_data access")
+end
+
+-- 2e. LaneTag for Klipper 0.12+: the objects are named lanetag_klipper.
+do
+    print("-- v0.12 names")
+    local W = new_world({
+        objects = { "lane_tags lanetag_klipper", "lanetag_klipper" },
+        snapshot = {
+            ["lane_tags lanetag_klipper"] = { version = "0.12.0" },
+            lanetag_klipper = { enabled = true, reader = "PN532", state = "connected", error = "",
+                                pending = false, qr_scanning = false, last = nil, screen = "" },
+        },
+    })
+    load_plugin()
+    check(S(W, "mode") == 1, "printer mode picked")
+    check(W.subscribed and W.subscribed.lanetag_klipper ~= nil, "subscribed to lanetag_klipper")
+    check(W.subscribed and W.subscribed["lane_tags lanetag_klipper"] ~= nil,
+          "subscribed to lane_tags lanetag_klipper")
+    check(S(W, "source") == "LaneTag for Klipper 0.12.0", "source line: " .. S(W, "source"))
+    check(S(W, "reader_ok") == 1, "reader ok")
+    W.after[1].fn()
+    check(W.lease_method == "printer.lanetag_klipper.screen", "lease via " .. tostring(W.lease_method))
 end
 
 -- 3. Nothing found
