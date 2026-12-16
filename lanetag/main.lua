@@ -65,6 +65,7 @@ local s_task_weigh = helix.subject.int("task_weigh", 0)
 local s_task_grams = helix.subject.string("task_grams", "")
 local s_task_send = helix.subject.int("task_send", 0)
 local s_task_weigh_now = helix.subject.int("task_weigh_now", 0)
+local s_task_force = helix.subject.int("task_force", 0)
 
 -- The lane picker (ui/lanetag__picker.xml): one set of subjects per card.
 local MAX_LANES = 16
@@ -1085,6 +1086,7 @@ local function open_task(t, title, msg)
     s_task_grams:set("")
     s_task_send:set(0)
     s_task_weigh_now:set(0)
+    s_task_force:set(0)
     if task_overlay and task_overlay.is_open() then return end
     task_overlay = helix.ui.overlay("lanetag__task", {
         on_close = function(how)
@@ -1108,15 +1110,32 @@ local function param(value)
     return value
 end
 
+-- A write refused because the tag holds another vendor's data (Elegoo,
+-- Anycubic, ...) that a forced write may replace: that vendor's name, else
+-- nil. Only backends that offer force say so (LaneTag for Klipper: "FORCE=1",
+-- the station: "Vendor tags to Overwrite"), so older ones get no button.
+local function vendor_refusal(msg)
+    if not (msg:find("FORCE=1", 1, true) or msg:find("Vendor tags to Overwrite", 1, true)) then return nil end
+    return msg:match("This tag holds (.-) data")
+end
+
 -- lanetag_klipper.write or the station's write, while a write task is up.
 task_from_status = function(w)
     if not task or task.kind ~= "write" or type(w) ~= "table" then return end
     local state = w.state
     if state == "waiting" then
         task.seen = true
-        task_set(TASK_WORKING, trim(w.message) ~= "" and trim(w.message) or "Hold a tag to the reader")
+        local msg = trim(w.message)
+        local vendor = not task.force and vendor_refusal(msg)
+        s_task_force:set(vendor and 1 or 0)
+        if vendor then
+            msg = "This tag holds " .. vendor .. " data. Tap Overwrite to write over it (the " .. vendor
+                .. " data is lost), or hold another tag to the reader."
+        end
+        task_set(TASK_WORKING, msg ~= "" and msg or "Hold a tag to the reader")
         return
     end
+    s_task_force:set(0)
     -- A done/failed from an earlier write is not this one's.
     if not task.seen then return end
     if state == "done" then
@@ -1130,8 +1149,10 @@ task_from_status = function(w)
     end
 end
 
-local function start_write(ctx)
+-- force: overwrite another vendor's data (the Overwrite button).
+local function start_write(ctx, force)
     local title = "Write a tag for " .. trim(ctx.label)
+    local t = { kind = "write", seen = false, ctx = ctx, force = force or nil }
     if mode == MODE_PRINTER then
         local script
         if ctx.spool_id then
@@ -1143,13 +1164,14 @@ local function start_write(ctx)
             if trim(ctx.brand) ~= "" then script = script .. " BRAND=" .. param(ctx.brand) end
         end
         script = script .. " FORMAT=" .. write_format()
-        open_task({ kind = "write", seen = false }, title, "Starting...")
+        if force then script = script .. " FORCE=1" end
+        open_task(t, title, "Starting...")
         local ok, err = helix.gcode(script)
         if not ok then task_set(TASK_FAILED, tostring(err or "NFC_WRITE failed")) end
     elseif mode == MODE_STATION then
-        open_task({ kind = "write", seen = false }, title, "Starting...")
+        open_task(t, title, "Starting...")
         local data, err = http("POST", "/api/write",
-            { spool = math.tointeger(ctx.spool_id), format = write_format() })
+            { spool = math.tointeger(ctx.spool_id), format = write_format(), force = force or nil })
         if not data or data.ok == false then
             task_set(TASK_FAILED, "Write failed: " .. tostring(err or trim(data and (data.error or data.message))))
             return
@@ -1285,6 +1307,14 @@ cancel_task = function()
 end
 
 helix.ui.on("task_cancel", function() cancel_task() end)
+
+-- Overwrite: the same write again, allowed over the vendor data. The tag
+-- still on the reader is written (both backends re-read it).
+helix.ui.on("task_force", function()
+    local t = task
+    if not t or t.kind ~= "write" or not t.ctx or s_task_force:get() ~= 1 then return end
+    start_write(t.ctx, true)
+end)
 helix.ui.on("task_close", function() close_task() end)
 
 helix.ui.on("task_tare", function()

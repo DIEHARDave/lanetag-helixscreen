@@ -433,7 +433,19 @@ do
     check(S(W, "task_msg") == "Hold a tag to the reader", "waiting message")
     W.sub_fn({ ff_nfc = { write = { state = "waiting", message = "This tag holds Bambu data. Hold another tag to the reader." } } }, false)
     check(S(W, "task_state") == 0 and S(W, "task_msg"):find("Bambu"), "refused tag shown")
-    W.sub_fn({ ff_nfc = { write = { state = "done", message = "Wrote OpenSpool" } } }, false)
+    check(S(W, "task_force") == 0, "no Overwrite without force support")
+    -- a vendor tag a forced write may replace: Overwrite writes again with FORCE=1
+    W.sub_fn({ ff_nfc = { write = { state = "waiting", message = "This tag holds Elegoo data; only blank,"
+        .. " OpenSpool and OpenPrintTag tags are overwritten. Write with FORCE=1 to replace it (the Elegoo"
+        .. " data is lost). Hold another tag to the reader." } } }, false)
+    check(S(W, "task_force") == 1, "Overwrite offered")
+    check(S(W, "task_msg"):find("Tap Overwrite") and not S(W, "task_msg"):find("FORCE"), "overwrite msg: " .. S(W, "task_msg"))
+    W.handlers.task_force()
+    check(W.gcodes[#W.gcodes] == "NFC_WRITE SPOOL=36 FORMAT=openspool FORCE=1", "forced gcode: " .. W.gcodes[#W.gcodes])
+    check(S(W, "task_force") == 0, "Overwrite hidden while forcing")
+    W.sub_fn({ ff_nfc = { write = { state = "waiting", message = "This tag holds Elegoo data; Write with FORCE=1" } } }, false)
+    check(S(W, "task_force") == 0, "no second Overwrite on a forced write")
+    W.sub_fn({ ff_nfc = { write = { state = "done", message = "Wrote OpenSpool over the tag's Elegoo data" } } }, false)
     check(S(W, "task_state") == 1, "done")
     W.handlers.task_close()
     check(not W.last_overlay.is_open(), "closed")
@@ -643,6 +655,15 @@ do
     check(W.http_log[#W.http_log - 1] == 'POST http://10.0.1.197/api/write {"format":"openspool","spool":12}'
         or W.http_log[#W.http_log] == 'POST http://10.0.1.197/api/write {"format":"openspool","spool":12}',
         "station write POST")
+    status.write = { state = "waiting", message = "This tag holds Elegoo data; LaneTag only overwrites blank,"
+        .. " OpenSpool and OpenPrintTag tags. Set Vendor tags to Overwrite to replace it (the Elegoo data is"
+        .. " lost). Hold another tag to the reader." }
+    W.timers[1].fn()
+    check(S(W, "task_force") == 1, "station: Overwrite offered")
+    W.handlers.task_force()
+    check(W.http_log[#W.http_log - 1] == 'POST http://10.0.1.197/api/write {"force":true,"format":"openspool","spool":12}'
+        or W.http_log[#W.http_log] == 'POST http://10.0.1.197/api/write {"force":true,"format":"openspool","spool":12}',
+        "station forced write POST: " .. W.http_log[#W.http_log])
     status.write = { state = "done", message = "Wrote OpenSpool" }
     W.timers[1].fn()
     check(S(W, "task_state") == 1, "station write done")

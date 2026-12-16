@@ -29,7 +29,7 @@ It works with either of these:
 - **In the menu of a filament slot** (tap the spool in the filament screen), under LaneTag:
   - **Send last tag here.** It appears once a tag has been scanned.
   - **Scan a spool for this slot** (empty slots). The screen waits up to 60 seconds; the next tag you scan goes straight to this slot, without the lane picker.
-  - **Write tag.** Writes the slot's spool to a blank or OpenSpool/OpenPrintTag tag: hold the tag to the reader. With a Spoolman spool it writes that spool; without one, the slot's material, color and brand. Bambu, Creality and other vendor tags, and locked tags, are refused, and the screen waits for another tag.
+  - **Write tag.** Writes the slot's spool to a blank or OpenSpool/OpenPrintTag tag: hold the tag to the reader. With a Spoolman spool it writes that spool; without one, the slot's material, color and brand. Bambu, Creality and other vendor tags, and locked tags, are refused, and the screen waits for another tag. A refused NTAG that holds another vendor's data (Elegoo, Anycubic, ...) gets an **Overwrite** button: it writes over that data, which is lost. It needs LaneTag for Klipper or LaneTag Station Wi-Fi with force support; MIFARE Classic tags (Bambu, Creality) are never written.
     - NTAG tags always get OpenSpool. **Tag format to write** in the settings picks OpenPrintTag for ISO 15693 tags (ICODE SLIX2), which needs a reader that reads them (PN5180, ACR1552U; not the PN532 or ACR122U).
     - A Station Wi-Fi writes only Spoolman spools.
   - **Weigh on scale** (slots with a Spoolman spool, and a Station Wi-Fi with a scale). An empty slot offers it for the spool this screen last sent there, so you can weigh a spool before loading it; **Scan a spool for this slot** also offers it once the scan is assigned. Put the whole spool on the station's scale; once the weight settles, **Save to Spoolman** stores it as the spool's measured weight. **Zero** tares the scale.
@@ -134,7 +134,7 @@ In **Settings > Plugins > LaneTag-Helix**:
 | Pick a slot | `NFC_PROMPT` (the tag waits again, the picker opens) | the lane picker |
 | Slot menu item | `NFC_ASSIGN SLOT=` or `LANE=`, after `NFC_PROMPT` when nothing waits | `POST /api/assign` |
 | Cancel | `NFC_CANCEL` | `POST /api/cancel` |
-| Write tag | `NFC_WRITE SPOOL=` (or `MATERIAL= COLOR= BRAND=`) `FORMAT=`, status `lanetag_klipper.write`; Cancel runs `NFC_WRITE_CANCEL` | `POST /api/write {spool, format}`, status `write`; Cancel posts `{cancel: true}` |
+| Write tag | `NFC_WRITE SPOOL=` (or `MATERIAL= COLOR= BRAND=`) `FORMAT=`, status `lanetag_klipper.write`; Cancel runs `NFC_WRITE_CANCEL`; Overwrite adds `FORCE=1` | `POST /api/write {spool, format}`, status `write`; Cancel posts `{cancel: true}`; Overwrite adds `force: true` |
 | Scan for this slot | the next scan runs `NFC_ASSIGN` for the slot | the next scan runs `POST /api/assign` |
 | Measure pressure advance | `NFC_PA_CALIBRATE HEAD=<n>\|ALL MISSING=0\|1 BACKGROUND=1`, progress from status `lanetag_klipper.pressure_advance.calibration` | not offered |
 | Slot spool restore (Z-Mod) | every 15 s: Klipper `zmod_color.slots[].hasFilament` and `save_variables` `afc_spool_lane<n>`; a Moonraker `lane_data` record without `spool_id` gets it (`server.database.post_item`) | not offered |
