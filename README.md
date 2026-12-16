@@ -140,6 +140,16 @@ In **Settings > Plugins > LaneTag-Helix**:
 | Slot spool restore (Z-Mod) | every 15 s: Klipper `zmod_color.slots[].hasFilament` and `save_variables` `afc_spool_lane<n>`; a Moonraker `lane_data` record without `spool_id` gets it (`server.database.post_item`) | not offered |
 | Weigh on scale | the station's scale (`GET /api/status`, `POST /api/scale {tare}`), then Moonraker `server.spoolman.proxy` `PUT /v1/spool/<id>/measure` | the same |
 
+### HelixScreen with LaneTag built in
+
+HelixScreen 1.2 and later can drive LaneTag for Klipper itself, with LaneTag for
+Klipper releases that report `"contract": "1.0"`. Then HelixScreen holds the
+screen lease (as `helixscreen-native`), draws its own lane picker and adds its
+own slot-menu items. The plugin sees this through `helix.printer.native("lanetag_klipper")`
+and steps aside: it takes no lease, draws no picker, and hides "Send last tag
+here", "Scan a spool for this slot" and "Write tag". The tile, the page, Station
+Wi-Fi, the scale and the pressure advance card stay.
+
 ## Development
 
 - `python tools/make_assets.py` rebuilds the icons, `ui/lanetag__swatch.xml`, `ui/lanetag__picker.xml` and `palette.lua`. It needs Pillow.

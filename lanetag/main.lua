@@ -94,6 +94,18 @@ local SCREEN_LEASE = 300
 local SCREEN_RENEW_MS = 240000
 local screen_gcode = false  -- the endpoint is missing: use NFC_SCREEN
 
+-- HelixScreen 1.2 and later drives LaneTag for Klipper itself (contract 1.0): it
+-- holds the lease as "helixscreen-native", draws its own lane picker and has its
+-- own slot-menu items. Then this plugin takes no lease, draws no picker and
+-- hides "Send last tag here", "Scan a spool for this slot" and "Write tag". The
+-- tile, the page, Station Wi-Fi, the scale and the PA card stay.
+local function native()
+    local printer = helix.printer
+    if type(printer) ~= "table" or type(printer.native) ~= "function" then return false end
+    local ok, res = pcall(printer.native, "lanetag_klipper")
+    return ok and res == true
+end
+
 local nfc_object = nil -- printer mode: LaneTag for Klipper's object (NFC_OBJECTS)
 
 -- The endpoint's prefix: lanetag_klipper once the printer runs under that
@@ -637,7 +649,7 @@ local function picker_open()
 end
 
 local function open_picker()
-    if picker_open() then return end
+    if picker_open() or native() then return end
     picker = helix.ui.overlay("lanetag__picker", {
         on_close = function(how)
             picker = nil
@@ -683,7 +695,7 @@ end
 
 -- Printer mode: hold the screen lease and follow the pending scan.
 local function want_screen()
-    return mode == MODE_PRINTER and helix.settings.get("own_prompt") ~= false
+    return mode == MODE_PRINTER and helix.settings.get("own_prompt") ~= false and not native()
 end
 
 local function claim_screen()
@@ -709,6 +721,22 @@ printer_picker = function(nfc)
                 printer_refresh(false)
             end)
         end
+        return
+    end
+    if native() then
+        -- A lease this plugin took before HelixScreen said so goes back.
+        if lease_timer then
+            lease_timer:cancel()
+            lease_timer = nil
+        end
+        if nfc.screen == SCREEN_CLIENT and not claim_queued then
+            claim_queued = true
+            helix.timer.after(10, function()
+                claim_queued = false
+                set_screen_lease(0)
+            end)
+        end
+        if picker_open() then close_picker() end
         return
     end
     if want_screen() then
@@ -992,7 +1020,7 @@ local function slot_target(ctx)
 end
 
 helix.ui.on("can_assign_here", function(ctx)
-    if mode == MODE_NONE or s_has_last:get() ~= 1 then return false end
+    if native() or mode == MODE_NONE or s_has_last:get() ~= 1 then return false end
     local ok = (mode == MODE_PRINTER) and slot_target(ctx) or slot_number(ctx)
     if not ok then
         return { visible = true, enabled = false, reason = "Use the LaneTag page" }
@@ -1313,7 +1341,7 @@ for n = 1, 4 do
 end
 
 helix.ui.on("can_write_here", function(ctx)
-    if mode == MODE_NONE or is_empty(ctx) or slot_reader() then return false end
+    if native() or mode == MODE_NONE or is_empty(ctx) or slot_reader() then return false end
     if mode == MODE_STATION and not has_spool(ctx) then
         return { visible = true, enabled = false, reason = "Needs a Spoolman spool" }
     end
@@ -1377,6 +1405,7 @@ for n = 1, 4 do
 end
 
 helix.ui.on("can_arm_here", function(ctx)
+    if native() then return false end
     if slot_reader() then
         if slot_number(ctx) then return true end
         return { visible = true, enabled = false, reason = "Use the LaneTag page" }

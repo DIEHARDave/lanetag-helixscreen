@@ -110,6 +110,11 @@ local function new_world(opts)
         printer = {
             get = function(k) if k == "connected" then return true end end,
             watch = function() end,
+            -- HelixScreen 1.2: true while it drives that object itself
+            native = opts.native_api ~= false and function(object)
+                if type(object) ~= "string" then error("bad object") end
+                return W.native == true and object == "lanetag_klipper"
+            end or nil,
         },
         moonraker = {
             call = function(method, params)
@@ -737,6 +742,78 @@ do
     check(S(W, "reader_ok") == 1, "reader ok")
     W.after[1].fn()
     check(W.lease_method == "printer.lanetag_klipper.screen", "lease via " .. tostring(W.lease_method))
+end
+
+-- 2b. HelixScreen 1.2 drives LaneTag for Klipper itself: no lease, no picker,
+--     no Send/Scan/Write slot items; the tile, page and weighing stay.
+do
+    print("-- native HelixScreen")
+    local W = new_world({
+        objects = { "lane_tags lanetag_klipper", "lanetag_klipper" },
+        snapshot = {
+            ["lane_tags lanetag_klipper"] = { version = "0.14.0", contract = "1.0" },
+            lanetag_klipper = { contract = "1.0", enabled = true, reader = "PN532", state = "connected",
+                                error = "", pending = false, qr_scanning = false, last = nil,
+                                screen = "helixscreen-native" },
+        },
+    })
+    W.native = true
+    load_plugin()
+    check(S(W, "mode") == 1, "printer mode still picked")
+    check(W.after == nil or #W.after == 0, "no lease claim queued")
+    check(#W.timers == 0, "no lease renew timer")
+    W.sub_fn({ lanetag_klipper = {
+        pending = true,
+        last = { uid = "04AA", title = "Sunlu PLA Red", material = "PLA", color = "D4181C", time = 5 },
+        choices = { hint = "Choose", create_spool = false, slots = {
+            { slot = 1, label = "Slot 1", lane = "lane1", material = "PLA", color = "FFFFFF", loaded = true },
+            { slot = 2, label = "Slot 2", lane = "lane2", material = "", color = "", loaded = false } } } } },
+        false)
+    check(W.opened == nil or #W.opened == 0, "no picker of our own")
+    check(S(W, "has_last") == 1, "the tile still shows the scan")
+    local empty = { unit = 0, slot = 1, label = "Slot 2" }
+    local loaded = { unit = 0, slot = 0, label = "Slot 1", material = "PLA", spool_id = 5 }
+    check(W.handlers.can_assign_here(loaded) == false, "no Send last tag here")
+    check(W.handlers.can_arm_here(empty) == false, "no Scan a spool for this slot")
+    check(W.handlers.can_write_here(loaded) == false, "no Write tag")
+    check(#W.leases == 0, "never leased")
+end
+
+-- 2c. A lease taken before HelixScreen said it was native goes back.
+do
+    print("-- native after a lease")
+    local W = new_world({
+        objects = { "lane_tags lanetag_klipper", "lanetag_klipper" },
+        snapshot = {
+            ["lane_tags lanetag_klipper"] = { version = "0.14.0" },
+            lanetag_klipper = { enabled = true, reader = "PN532", state = "connected", error = "",
+                                pending = false, qr_scanning = false, last = nil, screen = "" },
+        },
+    })
+    load_plugin()
+    W.after[1].fn()
+    check(W.leases[#W.leases] == "helixscreen 300", "claimed while not native")
+    W.native = true
+    W.sub_fn({ lanetag_klipper = { screen = "helixscreen" } }, false)
+    W.after[#W.after].fn()
+    check(W.leases[#W.leases] == "helixscreen 0", "lease given back: " .. tostring(W.leases[#W.leases]))
+end
+
+-- 2d. HelixScreen before 1.2 has no helix.printer.native: the plugin works as before.
+do
+    print("-- no native API")
+    local W = new_world({
+        native_api = false,
+        objects = { "lane_tags lanetag_klipper", "lanetag_klipper" },
+        snapshot = {
+            ["lane_tags lanetag_klipper"] = { version = "0.13.1" },
+            lanetag_klipper = { enabled = true, reader = "PN532", state = "connected", error = "",
+                                pending = false, qr_scanning = false, last = nil, screen = "" },
+        },
+    })
+    load_plugin()
+    W.after[1].fn()
+    check(W.leases[#W.leases] == "helixscreen 300", "lease claimed")
 end
 
 -- 3. Nothing found
