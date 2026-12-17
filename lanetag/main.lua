@@ -388,7 +388,8 @@ local function start_printer(objects)
     local want = { [LANE_TAGS] = true }
     if nfc_object then
         want[nfc_object] = { "enabled", "reader", "state", "error", "pending", "qr_scanning", "qr_error", "last",
-                             "screen", "choices", "write", "pressure_advance", "slot_reader" }
+                             "screen", "choices", "write", "pressure_advance", "slot_reader",
+                             "slot_write" }
     end
     local first = true
     subscription = helix.moonraker.subscribe(want, function(update, snapshot)
@@ -1012,6 +1013,21 @@ local function slot_number(ctx)
     return nil
 end
 
+-- A printer whose readers sit in the slots (the Snapmaker U1) reads a spool
+-- as it loads: Scan for this slot reads that slot's own reader again
+-- (NFC_RESCAN SLOT=n), and Write tag writes the tag of the spool in that
+-- slot (NFC_WRITE SLOT=n) where LaneTag for Klipper offers it (slot_write).
+local function slot_reader()
+    if mode ~= MODE_PRINTER then return false end
+    local nfc = nfc_object and status[nfc_object] or {}
+    return nfc.slot_reader == true
+end
+
+local function slot_write()
+    local nfc = nfc_object and status[nfc_object] or {}
+    return slot_reader() and nfc.slot_write == true
+end
+
 local function slot_target(ctx)
     -- printer mode: which NFC_ASSIGN argument names this slot
     local label = trim(ctx.label)
@@ -1144,7 +1160,17 @@ task_from_status = function(w)
         task_set(TASK_DONE, msg .. ". The tag is ready.")
         task.kind = "written"
     elseif state == "failed" then
-        task_set(TASK_FAILED, trim(w.message) ~= "" and trim(w.message) or "The write failed")
+        local msg = trim(w.message)
+        -- A slot reader ends the write on a refused tag (its slot holds one
+        -- spool); a vendor tag may still be overwritten from here.
+        local vendor = task.slot and not task.force and vendor_refusal(msg)
+        if vendor then
+            s_task_force:set(1)
+            task_set(TASK_FAILED, "This tag holds " .. vendor .. " data. Tap Overwrite to write over it"
+                .. " (the " .. vendor .. " data is lost).")
+            return
+        end
+        task_set(TASK_FAILED, msg ~= "" and msg or "The write failed")
         task.kind = "written"
     end
 end
@@ -1153,6 +1179,7 @@ end
 local function start_write(ctx, force)
     local title = "Write a tag for " .. trim(ctx.label)
     local t = { kind = "write", seen = false, ctx = ctx, force = force or nil }
+    if slot_write() then t.slot = slot_number(ctx) end
     if mode == MODE_PRINTER then
         local script
         if ctx.spool_id then
@@ -1165,6 +1192,7 @@ local function start_write(ctx, force)
         end
         script = script .. " FORMAT=" .. write_format()
         if force then script = script .. " FORCE=1" end
+        if t.slot then script = script .. " SLOT=" .. t.slot end
         open_task(t, title, "Starting...")
         local ok, err = helix.gcode(script)
         if not ok then task_set(TASK_FAILED, tostring(err or "NFC_WRITE failed")) end
@@ -1348,15 +1376,6 @@ end)
 local function has_spool(ctx) return ctx.spool_id ~= nil and tonumber(ctx.spool_id) ~= nil end
 local function is_empty(ctx) return trim(ctx.material) == "" and not has_spool(ctx) end
 
--- A printer whose readers sit in the slots (the Snapmaker U1) reads a spool
--- as it loads and does not write tags: no Write tag, and Scan for this slot
--- reads that slot's own reader again (NFC_RESCAN SLOT=n).
-local function slot_reader()
-    if mode ~= MODE_PRINTER then return false end
-    local nfc = nfc_object and status[nfc_object] or {}
-    return nfc.slot_reader == true
-end
-
 local function read_slot(n)
     if gcode("NFC_RESCAN SLOT=" .. n) then
         helix.ui.toast("Reading the tag in slot " .. n .. " again", "info")
@@ -1371,7 +1390,8 @@ for n = 1, 4 do
 end
 
 helix.ui.on("can_write_here", function(ctx)
-    if native() or mode == MODE_NONE or is_empty(ctx) or slot_reader() then return false end
+    if native() or mode == MODE_NONE or is_empty(ctx) then return false end
+    if slot_reader() and not (slot_write() and slot_number(ctx)) then return false end
     if mode == MODE_STATION and not has_spool(ctx) then
         return { visible = true, enabled = false, reason = "Needs a Spoolman spool" }
     end

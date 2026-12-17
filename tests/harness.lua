@@ -553,6 +553,39 @@ do
     check(W.gcodes[#W.gcodes] == "NFC_RESCAN SLOT=2", "slot reader: page button reads slot 2 again")
 end
 
+-- 1h. Slot readers that write (lanetag-klipper slot_write): Write tag writes the slot's tag.
+do
+    print("-- printer mode, slot readers that write")
+    local W = new_world({
+        objects = { "lane_tags ff_nfc", "ff_nfc" },
+        snapshot = { ["lane_tags ff_nfc"] = { version = "0.15.0" },
+                     ff_nfc = { state = "connected", pending = false, screen = "helixscreen", slot_reader = true,
+                                slot_write = true } },
+    })
+    load_plugin()
+    check(W.subscribed.ff_nfc[14] == "slot_write", "subscribed to slot_write")
+    local head = { unit = 0, slot = 2, label = "Toolhead 3", spool_id = 6, material = "PLA" }
+    check(W.handlers.can_write_here(head) == true, "slot write: write offered on a loaded slot")
+    check(W.handlers.can_write_here({ unit = 0, slot = 1, label = "Toolhead 2" }) == false,
+        "slot write: no write on an empty slot")
+    W.handlers.write_here(head)
+    check(W.gcodes[#W.gcodes] == "NFC_WRITE SPOOL=6 FORMAT=openspool SLOT=3", "slot write gcode: " .. W.gcodes[#W.gcodes])
+    W.sub_fn({ ff_nfc = { write = { state = "waiting", slot = 3, message = "Writing the tag at toolhead 3" } } }, false)
+    check(S(W, "task_msg") == "Writing the tag at toolhead 3", "slot write msg: " .. S(W, "task_msg"))
+    -- a vendor tag ends a slot write; Overwrite still writes it with FORCE=1
+    W.sub_fn({ ff_nfc = { write = { state = "failed", slot = 3, message = "This tag holds Elegoo data;"
+        .. " Write with FORCE=1 to replace it." } } }, false)
+    check(S(W, "task_force") == 1, "slot write: Overwrite offered after the refusal")
+    check(S(W, "task_msg"):find("Tap Overwrite") and not S(W, "task_msg"):find("another tag"),
+        "slot write overwrite msg: " .. S(W, "task_msg"))
+    W.handlers.task_force()
+    check(W.gcodes[#W.gcodes] == "NFC_WRITE SPOOL=6 FORMAT=openspool FORCE=1 SLOT=3",
+        "slot write forced: " .. W.gcodes[#W.gcodes])
+    W.sub_fn({ ff_nfc = { write = { state = "waiting", slot = 3, message = "Writing the tag at toolhead 3" } } }, false)
+    W.sub_fn({ ff_nfc = { write = { state = "done", slot = 3, message = "Wrote OpenSpool over the tag's Elegoo data" } } }, false)
+    check(S(W, "task_state") == 1, "slot write done")
+end
+
 -- 2. Station mode: no lanetag-klipper, address set.
 do
     print("-- station mode")

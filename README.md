@@ -68,7 +68,7 @@ LaneTag is a HelixScreen plugin, so Printer Plugins installs and updates it, on 
 
 Needs HelixScreen 1.2 or newer: HelixScreen 1.1.2 crashes on a plugin's request to GitHub, so Printer Plugins doesn't offer the install there. On 1.1, install it by hand.
 
-The U1 reads a spool with the reader in its toolhead as it loads, so **Write tag** and **Scan a spool for this slot** are not offered there.
+The U1 reads a spool with the reader in its toolhead as it loads. There **Scan a spool for this slot** reads that toolhead's reader again, and **Write tag** writes the tag of the spool on that toolhead (LaneTag for Klipper 0.15 or later; turn the spool so its tag faces the reader if it does not answer).
 
 ### By hand (any printer)
 
