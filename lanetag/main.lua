@@ -444,8 +444,13 @@ end
 local function start_printer(objects)
     mode = MODE_PRINTER
     s_mode:set(MODE_PRINTER)
+    -- The first one found: LaneTag for Klipper 0.12+ also answers as
+    -- ff_nfc (an alias for older screens), and the new name has more.
     for _, name in ipairs(NFC_OBJECTS) do
-        if objects[name] then nfc_object = name end
+        if objects[name] then
+            nfc_object = name
+            break
+        end
     end
     local want = { [LANE_TAGS] = true }
     if nfc_object then

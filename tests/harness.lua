@@ -776,11 +776,12 @@ do
     check(db_calls == 0, "no lane_data access")
 end
 
--- 2e. LaneTag for Klipper 0.12+: the objects are named lanetag_klipper.
+-- 2e. LaneTag for Klipper 0.12+: the objects are named lanetag_klipper (and
+-- the object also answers as ff_nfc, which must not win).
 do
     print("-- v0.12 names")
     local W = new_world({
-        objects = { "lane_tags lanetag_klipper", "lanetag_klipper" },
+        objects = { "lane_tags lanetag_klipper", "lanetag_klipper", "ff_nfc" },
         snapshot = {
             ["lane_tags lanetag_klipper"] = { version = "0.12.0" },
             lanetag_klipper = { enabled = true, reader = "PN532", state = "connected", error = "",
