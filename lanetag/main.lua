@@ -1145,9 +1145,12 @@ local function scale_show(v)
             msg = scale_waiting.label .. "..."
         else
             local ok = a.state == "done"
-            local text = scale_waiting.label .. (ok and ": done" or (": " .. trim(a.message)))
+            -- LaneTag for Klipper 0.15+ says what went to Spoolman.
+            local detail = trim(a.message)
+            if detail == "" then detail = ok and "done" or "failed" end
+            local text = scale_waiting.label .. ": " .. detail
             helix.ui.toast(text, ok and "success" or "error")
-            msg = ok and (scale_waiting.label .. ": done") or text
+            msg = text
             scale_waiting, busy = nil, false
         end
     end
