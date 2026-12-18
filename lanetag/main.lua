@@ -46,6 +46,9 @@ local qr_was_scanning = false
 local s_scale_on = helix.subject.int("scale_on", 0)
 local s_scale = helix.subject.string("scale", "")
 local s_can_tare = helix.subject.int("can_tare", 0)
+-- The page's scale button: the station sends the weight, the bridge opens
+-- the scale screen.
+local s_weigh_label = helix.subject.string("weigh_label", "Send weight")
 local s_compact = helix.subject.int("compact", 0)
 -- Pressure advance card (LaneTag for Klipper's NFC_PA_CALIBRATE: Snapmaker U1, Creator 5)
 local PA_IDLE_LINE = "Measures pressure advance for the loaded spools between prints and saves it in Spoolman"
@@ -66,6 +69,16 @@ local s_task_grams = helix.subject.string("task_grams", "")
 local s_task_send = helix.subject.int("task_send", 0)
 local s_task_weigh_now = helix.subject.int("task_weigh_now", 0)
 local s_task_force = helix.subject.int("task_force", 0)
+
+-- The scale screen (ui/lanetag__scale.xml): a LaneTag Bridge's scale through
+-- LaneTag for Klipper (printer.lanetag_klipper.scale), for the last scanned
+-- spool: Zero, Save as empty spool, as a full spool, or its weight now.
+local s_sc_title = helix.subject.string("sc_title", "")
+local s_sc_grams = helix.subject.string("sc_grams", "")
+local s_sc_msg = helix.subject.string("sc_msg", "")
+local s_sc_weights = helix.subject.string("sc_weights", "")
+local s_sc_ready = helix.subject.int("sc_ready", 0)
+local s_sc_tare = helix.subject.int("sc_tare", 0)
 
 -- The lane picker (ui/lanetag__picker.xml): one set of subjects per card.
 local MAX_LANES = 16
@@ -166,6 +179,7 @@ local scale_timer = nil
 local SCALE_CHECK_MS = 60000
 local task = nil -- {kind = "write" | "weigh" | "arm", ...} while the task overlay is up
 local task_from_status   -- defined with the task overlay, below
+local close_scale        -- defined with the scale screen, below
 local arm_scan           -- defined with the task overlay, below
 
 -- Helpers ------------------------------------------------------------------
@@ -283,6 +297,53 @@ end
 
 -- Printer mode (LaneTag for Klipper) -----------------------------------------
 
+-- A LaneTag Bridge's scale on the page's scale card (status field "scale",
+-- LaneTag for Klipper 0.15 and later; nil without a scale on the reader).
+local function scale_text(scale)
+    if scale.grams then
+        return string.format("%.0f g%s", scale.grams, scale.settled and "" or " ...")
+    elseif scale.needs_zero then
+        return "Empty the scale and tap Zero"
+    elseif scale.state == "connected" and scale.calibrated == false then
+        return "Not calibrated"
+    end
+    return "Scale " .. tostring(scale.state or "off")
+end
+
+local function bridge_scale_line(scale)
+    if type(scale) ~= "table" or nfc_object ~= "lanetag_klipper" then
+        s_scale_on:set(0)
+        return
+    end
+    local text = scale_text(scale)
+    if type(scale.sent) == "table" and trim(scale.sent.message) ~= "" then
+        text = text .. " - " .. trim(scale.sent.message)
+    end
+    s_scale_on:set(1)
+    s_scale:set(text)
+    s_can_tare:set(scale.state == "connected" and 1 or 0)
+    s_weigh_label:set("Weigh...")
+end
+
+-- Whether the reader is a LaneTag Bridge with a scale.
+local function bridge_scale()
+    if mode ~= MODE_PRINTER or nfc_object ~= "lanetag_klipper" then return false end
+    return type((status[nfc_object] or {}).scale) == "table"
+end
+
+-- LaneTag for Klipper's scale endpoint. hold: while this screen weighs, no
+-- weight goes to Spoolman on its own (an empty spool set down for "empty"
+-- isn't the spool's weight); every poll renews it.
+local SCALE_HOLD = 15
+local function scale_call(params)
+    params = params or {}
+    params.hold = SCALE_HOLD
+    local res, err = helix.moonraker.call("printer.lanetag_klipper.scale", params)
+    if type(res) == "table" and type(res.result) == "table" then res = res.result end
+    if type(res) ~= "table" then return nil, trim(err ~= nil and tostring(err) or "no answer") end
+    return res
+end
+
 local function pa_refresh(nfc)
     local pa = type(nfc.pressure_advance) == "table" and nfc.pressure_advance or {}
     local cal = type(pa.calibration) == "table" and pa.calibration or {}
@@ -325,6 +386,7 @@ local function printer_refresh(first)
     s_qr_label:set(nfc.qr_scanning and "Stop QR" or "QR label")
 
     task_from_status(nfc.write)
+    bridge_scale_line(nfc.scale)
 
     local last = nfc.last
     local pending = nfc.pending == true
@@ -389,7 +451,7 @@ local function start_printer(objects)
     if nfc_object then
         want[nfc_object] = { "enabled", "reader", "state", "error", "pending", "qr_scanning", "qr_error", "last",
                              "screen", "choices", "write", "pressure_advance", "slot_reader",
-                             "slot_write" }
+                             "slot_write", "scale" }
     end
     local first = true
     subscription = helix.moonraker.subscribe(want, function(update, snapshot)
@@ -582,6 +644,7 @@ local function station_refresh(st, first)
         end
         s_scale:set(text)
         s_can_tare:set(scale.can_tare and 1 or 0)
+        s_weigh_label:set("Send weight")
     else
         s_scale_on:set(0)
     end
@@ -816,6 +879,7 @@ local function stop(release)
     end
     lease_timer, claim_queued, screen_probed = nil, false, false
     close_picker()
+    close_scale()
     if task_overlay and task_overlay.is_open() then task_overlay.close() end
     task, task_overlay = nil, nil
     subscription, poll_timer, nfc_object = nil, nil, nil
@@ -823,6 +887,7 @@ local function stop(release)
     last_key = nil
     set_error("")
     s_scale_on:set(0)
+    s_weigh_label:set("Send weight")
     s_slot_reader:set(0)
     show_scan(nil)
 end
@@ -985,12 +1050,23 @@ helix.ui.on("toggle_enabled", function()
 end)
 
 helix.ui.on("tare", function()
+    if bridge_scale() then
+        local res, err = scale_call({ action = "tare" })
+        if not res then helix.ui.toast("Zero failed: " .. err, "error") end
+        return
+    end
     if mode ~= MODE_STATION then return end
     local data, err = http("POST", "/api/scale", { tare = true })
     helix.ui.toast(data and "Scale zeroed" or ("Tare failed: " .. err), data and "success" or "error")
 end)
 
+local open_scale -- the scale screen, below
+
 helix.ui.on("weigh", function()
+    if bridge_scale() then
+        open_scale()
+        return
+    end
     if mode ~= MODE_STATION then return end
     local data, err = http("POST", "/api/scale", {})
     if not data then
@@ -1000,6 +1076,140 @@ helix.ui.on("weigh", function()
     end
     poll()
 end)
+
+-- The scale screen (LaneTag Bridge) --------------------------------------------
+--
+-- For the last scanned spool, like LaneTag for Klipper's scale page
+-- (/server/lanetag/scale): Zero, and save the weight on the scale as the
+-- empty spool, as a full spool, or as it is now. Saving runs in LaneTag for
+-- Klipper; the answer's "action" says when it is done.
+
+local scale_overlay = nil
+local scale_timer_ui = nil
+local scale_waiting = nil -- {id, label} of the command sent, until done
+local SCALE_LABELS = { tare = "Zero", empty = "Save as empty spool", full = "Save as full spool",
+                       current = "Save current weight" }
+
+local function grams_text(v)
+    return v and string.format("%.0f g", v) or "-"
+end
+
+local function scale_show(v)
+    local sc = type(v.scale) == "table" and v.scale or nil
+    local last = type(v.last) == "table" and v.last or nil
+    local spool_id = last and last.spool_id
+    if last then
+        s_sc_title:set(trim(last.title) .. (spool_id and (" (#" .. tostring(math.tointeger(spool_id) or spool_id) .. ")") or ""))
+    else
+        s_sc_title:set("No spool scanned yet")
+    end
+    s_sc_grams:set(sc and sc.grams and string.format("%.0f g%s", sc.grams, sc.settled and "" or " ...") or "")
+    local sp = last and type(last.spool) == "table" and last.spool or {}
+    local fil = last and type(last.filament) == "table" and last.filament or {}
+    if spool_id then
+        local empty = sp.spool_weight or fil.spool_weight
+        local full = sp.initial_weight or fil.weight
+        s_sc_weights:set("Empty spool " .. grams_text(empty) .. "   Full " .. grams_text(full)
+            .. "   Left " .. grams_text(sp.remaining_weight))
+    else
+        s_sc_weights:set("")
+    end
+
+    local msg
+    if not sc then
+        msg = "The reader has no scale (set it up on the LaneTag scale page)"
+    elseif sc.state ~= "connected" then
+        msg = "Scale " .. tostring(sc.state or "off") .. (trim(sc.error) ~= "" and (": " .. trim(sc.error)) or "")
+    elseif sc.needs_zero then
+        msg = "Empty the scale and tap Zero"
+    elseif sc.calibrated == false then
+        msg = "The scale is not calibrated (LaneTag scale page)"
+    elseif not last then
+        msg = "Scan the spool's tag, then put it on the scale"
+    elseif not spool_id then
+        msg = "This spool is not in Spoolman: add it first"
+    elseif not sc.settled or not sc.grams then
+        msg = "Waiting for the weight to settle..."
+    else
+        msg = "Empty spool, a full spool, or the spool as it is now?"
+    end
+    local busy = scale_waiting ~= nil
+    local a = type(v.action) == "table" and v.action or nil
+    if scale_waiting and a and a.id == scale_waiting.id then
+        if a.state == "running" then
+            msg = scale_waiting.label .. "..."
+        else
+            local ok = a.state == "done"
+            local text = scale_waiting.label .. (ok and ": done" or (": " .. trim(a.message)))
+            helix.ui.toast(text, ok and "success" or "error")
+            msg = ok and (scale_waiting.label .. ": done") or text
+            scale_waiting, busy = nil, false
+        end
+    end
+    s_sc_msg:set(msg)
+    local connected = sc ~= nil and sc.state == "connected"
+    s_sc_tare:set(connected and not busy and 1 or 0)
+    s_sc_ready:set(connected and not busy and spool_id ~= nil and sc.settled == true
+        and sc.grams ~= nil and 1 or 0)
+end
+
+local function scale_poll()
+    if not scale_overlay then return end
+    local gen = generation
+    local v, err = scale_call(nil)
+    if gen ~= generation or not scale_overlay then return end
+    if not v then
+        s_sc_ready:set(0)
+        s_sc_msg:set("LaneTag for Klipper: " .. err)
+        return
+    end
+    scale_show(v)
+end
+
+close_scale = function()
+    if scale_timer_ui then scale_timer_ui:cancel() end
+    scale_timer_ui, scale_waiting = nil, nil
+    if scale_overlay and scale_overlay.is_open() then scale_overlay.close() end
+    scale_overlay = nil
+end
+
+open_scale = function()
+    if scale_overlay and scale_overlay.is_open() then return end
+    s_sc_title:set("")
+    s_sc_grams:set("")
+    s_sc_weights:set("")
+    s_sc_msg:set("Reading the scale...")
+    s_sc_ready:set(0)
+    s_sc_tare:set(0)
+    scale_waiting = nil
+    scale_overlay = helix.ui.overlay("lanetag__scale", {
+        on_close = function()
+            scale_overlay = nil
+            if scale_timer_ui then scale_timer_ui:cancel() end
+            scale_timer_ui, scale_waiting = nil, nil
+        end,
+    })
+    scale_poll()
+    scale_timer_ui = helix.timer.every(1000, scale_poll)
+end
+
+local function scale_act(action)
+    if not scale_overlay or scale_waiting then return end
+    local label = SCALE_LABELS[action]
+    local v, err = scale_call({ action = action })
+    if not v then
+        helix.ui.toast(label .. ": " .. err, "error")
+        return
+    end
+    if type(v.action) == "table" then scale_waiting = { id = v.action.id, label = label } end
+    scale_show(v)
+end
+
+for action in pairs(SCALE_LABELS) do
+    helix.ui.on("sc_" .. action, function() scale_act(action) end)
+end
+helix.ui.on("sc_close", function() close_scale() end)
+helix.ui.on("scale", function() if bridge_scale() then open_scale() end end)
 
 -- Filament slot menu: "Send last tag here" --------------------------------------
 
@@ -1212,24 +1422,44 @@ end
 
 -- Weighing: the station's scale, then Spoolman's "measure" (gross weight;
 -- Spoolman takes the empty spool off).
+--
+-- The scale: the bridge's through LaneTag for Klipper (task.bridge), else
+-- the station's. Both come out as {enabled, state, grams, settled,
+-- needs_zero, calibrated, can_tare}.
+local function read_scale(bridge)
+    if bridge then
+        local v, err = scale_call(nil)
+        if not v then return nil, "LaneTag for Klipper: " .. err end
+        local sc = v.scale
+        if type(sc) ~= "table" then return { enabled = false } end
+        return { enabled = true, state = sc.state, grams = sc.grams, settled = sc.settled == true,
+                 needs_zero = sc.needs_zero, calibrated = sc.calibrated ~= false,
+                 can_tare = sc.state == "connected" }
+    end
+    local st, err = http("GET", "/api/status")
+    if not st then return nil, "Station not reachable: " .. err end
+    station_scale = type(st.scale) == "table" and st.scale.enabled == true
+    return type(st.scale) == "table" and st.scale or { enabled = false }
+end
+
 local function weigh_poll()
     if not task or task.kind ~= "weigh" then return end
     local gen = generation
-    local st, err = http("GET", "/api/status")
+    local bridge = task.bridge
+    local scale, err = read_scale(bridge)
     if gen ~= generation or not task or task.kind ~= "weigh" then return end
-    if not st then
+    if not scale then
         task.grams = nil
         s_task_send:set(0)
-        s_task_msg:set("Station not reachable: " .. err)
+        s_task_msg:set(err)
         return
     end
-    local scale = st.scale
-    station_scale = type(scale) == "table" and scale.enabled == true
-    if type(scale) ~= "table" or not scale.enabled then
+    if not scale.enabled then
         task.grams = nil
         s_task_send:set(0)
         s_task_grams:set("")
-        s_task_msg:set("The station has no scale (LaneTag Station Wi-Fi settings)")
+        s_task_msg:set(bridge and "The reader has no scale (LaneTag scale page)"
+            or "The station has no scale (LaneTag Station Wi-Fi settings)")
         return
     end
     s_can_tare:set(scale.can_tare and 1 or 0)
@@ -1246,7 +1476,7 @@ local function weigh_poll()
         if scale.needs_zero then
             s_task_msg:set("Empty the scale and tap Zero")
         elseif scale.state == "connected" and not scale.calibrated then
-            s_task_msg:set("The scale is not calibrated (station web page)")
+            s_task_msg:set("The scale is not calibrated (" .. (bridge and "LaneTag scale page" or "station web page") .. ")")
         else
             s_task_msg:set("Scale " .. tostring(scale.state or "off"))
         end
@@ -1254,7 +1484,8 @@ local function weigh_poll()
 end
 
 local function start_weigh(id, label)
-    open_task({ kind = "weigh", spool = id }, "Weigh spool #" .. id .. " (" .. label .. ")",
+    -- The bridge's scale when the reader has one, else the station's.
+    open_task({ kind = "weigh", spool = id, bridge = bridge_scale() }, "Weigh spool #" .. id .. " (" .. label .. ")",
         "Reading the scale...")
     weigh_poll()
     task_timer = helix.timer.every(1000, weigh_poll)
@@ -1277,7 +1508,7 @@ arm_scan = function(scan)
             if ok then
                 remember_assign(n, scan.spool_id)
                 task_set(TASK_DONE, "Sent " .. (scan.title ~= "" and scan.title or "the spool") .. " to " .. label)
-                if station_base() and assigned[n] then
+                if (station_base() or bridge_scale()) and assigned[n] then
                     t.weigh_spool, t.weigh_label = assigned[n], label
                     s_task_weigh_now:set(1)
                 end
@@ -1347,7 +1578,12 @@ helix.ui.on("task_close", function() close_task() end)
 
 helix.ui.on("task_tare", function()
     if not task or task.kind ~= "weigh" then return end
-    local data, err = http("POST", "/api/scale", { tare = true })
+    local data, err
+    if task.bridge then
+        data, err = scale_call({ action = "tare" })
+    else
+        data, err = http("POST", "/api/scale", { tare = true })
+    end
     if not data then helix.ui.toast("Zero failed: " .. err, "error") end
     weigh_poll()
 end)
@@ -1408,7 +1644,8 @@ local function weigh_spool(ctx)
 end
 
 helix.ui.on("can_weigh_here", function(ctx)
-    return station_base() ~= nil and station_scale == true and weigh_spool(ctx) ~= nil
+    local scale = bridge_scale() or (station_base() ~= nil and station_scale == true)
+    return scale and weigh_spool(ctx) ~= nil
 end)
 
 helix.ui.on("weigh_here", function(ctx)

@@ -3,7 +3,7 @@
   <!-- The LaneTag page (full-screen overlay).
        Cards: where the tags come from and the reader state; the last tag
        with its actions ("Pick a slot" opens the lane picker,
-       lanetag__picker.xml); the station's scale (when it has one).
+       lanetag__picker.xml); the scale (the station's or the bridge's).
        An object takes at most one bind_flag rule: where two conditions
        apply, the outer container carries one and the object the other. -->
   <consts>
@@ -223,7 +223,8 @@
         </ui_card>
       </lv_obj>
 
-      <!-- Station Wi-Fi: scale -->
+      <!-- Scale: the station's, or a LaneTag Bridge's (Weigh... opens the
+           scale screen, lanetag__scale.xml) -->
       <lv_obj name="lanetag__scale_wrap"
               width="100%" height="content" style_pad_all="0" style_bg_opa="0" style_border_width="0"
               scrollable="false">
@@ -242,7 +243,7 @@
           </lv_button>
           <lv_button name="lanetag__btn_weigh" width="content" height="content" style_pad_all="#space_xs">
             <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__weigh"/>
-            <lv_label text="Send weight" style_text_font="#font_small" style_text_color="#text"/>
+            <lv_label bind_text="lanetag__weigh_label" style_text_font="#font_small" style_text_color="#text"/>
           </lv_button>
         </ui_card>
       </lv_obj>

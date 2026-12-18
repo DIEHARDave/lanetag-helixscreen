@@ -1,0 +1,56 @@
+<?xml version="1.0"?>
+<component>
+  <!-- The scale screen: a LaneTag Bridge's scale through LaneTag for
+       Klipper, for the last scanned spool (main.lua, "The scale screen").
+       lanetag__sc_ready shows the save buttons (a settled weight and a
+       Spoolman spool), lanetag__sc_tare the Zero button. -->
+  <view extends="overlay_panel" title="LaneTag scale" bg_color="#card_bg">
+    <lv_obj name="lanetag__sc_content"
+            width="100%" flex_grow="1" style_pad_all="#space_md" style_pad_gap="#space_md" flex_flow="column"
+            scrollable="true">
+      <lv_label name="lanetag__sc_title"
+                width="100%" bind_text="lanetag__sc_title" long_mode="wrap" style_text_font="#font_heading"
+                style_text_color="#text"/>
+      <lv_label name="lanetag__sc_grams"
+                width="100%" bind_text="lanetag__sc_grams" style_text_font="#font_xl"
+                style_text_align="center" style_text_color="#primary"/>
+      <lv_label name="lanetag__sc_weights"
+                width="100%" bind_text="lanetag__sc_weights" long_mode="wrap" style_text_font="#font_body"
+                style_text_align="center" style_text_color="#text"/>
+      <lv_label name="lanetag__sc_msg"
+                width="100%" bind_text="lanetag__sc_msg" long_mode="wrap" style_text_font="#font_body"
+                style_text_color="#text_muted"/>
+      <lv_obj name="lanetag__sc_spacer" width="100%" flex_grow="1" style_bg_opa="0" style_border_width="0"
+              scrollable="false" clickable="false"/>
+      <lv_obj name="lanetag__sc_actions"
+              width="100%" height="content" flex_flow="row_wrap" style_pad_all="0" style_pad_gap="#space_xs"
+              style_flex_main_place="end" style_bg_opa="0" style_border_width="0" scrollable="false">
+        <lv_button name="lanetag__sc_btn_tare" width="content" height="content" style_pad_all="#space_sm">
+          <bind_flag_if_eq subject="lanetag__sc_tare" flag="hidden" ref_value="0"/>
+          <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__sc_tare"/>
+          <lv_label text="Zero" style_text_font="#font_body" style_text_color="#text"/>
+        </lv_button>
+        <lv_button name="lanetag__sc_btn_empty" width="content" height="content" style_pad_all="#space_sm">
+          <bind_flag_if_eq subject="lanetag__sc_ready" flag="hidden" ref_value="0"/>
+          <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__sc_empty"/>
+          <lv_label text="Empty spool" style_text_font="#font_body" style_text_color="#text"/>
+        </lv_button>
+        <lv_button name="lanetag__sc_btn_full" width="content" height="content" style_pad_all="#space_sm">
+          <bind_flag_if_eq subject="lanetag__sc_ready" flag="hidden" ref_value="0"/>
+          <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__sc_full"/>
+          <lv_label text="Full spool" style_text_font="#font_body" style_text_color="#text"/>
+        </lv_button>
+        <lv_button name="lanetag__sc_btn_current" width="content" height="content" style_pad_all="#space_sm"
+                   style_bg_color="#primary">
+          <bind_flag_if_eq subject="lanetag__sc_ready" flag="hidden" ref_value="0"/>
+          <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__sc_current"/>
+          <lv_label text="Save weight now" style_text_font="#font_body" style_text_color="#text"/>
+        </lv_button>
+        <lv_button name="lanetag__sc_btn_close" width="content" height="content" style_pad_all="#space_sm">
+          <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__sc_close"/>
+          <lv_label text="Close" style_text_font="#font_body" style_text_color="#text"/>
+        </lv_button>
+      </lv_obj>
+    </lv_obj>
+  </view>
+</component>

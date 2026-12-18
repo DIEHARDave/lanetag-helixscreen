@@ -870,6 +870,86 @@ do
     check(W.leases[#W.leases] == "helixscreen 300", "lease claimed")
 end
 
+-- 2e. A LaneTag Bridge with a scale: the page's card, the scale screen and
+--     slot-menu weighing go through printer.lanetag_klipper.scale.
+do
+    print("-- bridge scale")
+    local calls = {}
+    local action = nil
+    local view = function()
+        return {
+            reader = { state = "connected", name = "LaneTag Bridge 0.2.0" },
+            scale = { source = "hx711", state = "connected", grams = 765, settled = true, held = true },
+            last = { title = "SUNLU PLA Grass Green", spool_id = 50,
+                     spool = { spool_weight = 221, initial_weight = 1000, used_weight = 456, remaining_weight = 544 },
+                     filament = { id = 12, weight = 1000, spool_weight = 221 } },
+            action = action,
+        }
+    end
+    local W = new_world({
+        objects = { "lane_tags lanetag_klipper", "lanetag_klipper" },
+        snapshot = {
+            ["lane_tags lanetag_klipper"] = { version = "0.15.0" },
+            lanetag_klipper = { enabled = true, reader = "LaneTag Bridge", state = "connected", error = "",
+                                pending = false, qr_scanning = false, last = nil, screen = "",
+                                scale = { source = "hx711", state = "connected", grams = 765, settled = true } },
+        },
+        call = function(method, params)
+            if method == "printer.lanetag_klipper.scale" then
+                table.insert(calls, params)
+                if params.action then
+                    action = { id = #calls, action = params.action, state = "running", message = "" }
+                end
+                return { result = view() }
+            end
+            if method == "server.spoolman.proxy" then return { remaining_weight = 544 } end
+            return nil, "unexpected " .. method
+        end,
+    })
+    load_plugin()
+    local found = false
+    for _, f in ipairs(W.subscribed.lanetag_klipper) do found = found or f == "scale" end
+    check(found, "subscribed to scale")
+    check(S(W, "scale_on") == 1 and S(W, "scale") == "765 g", "page scale card: " .. S(W, "scale"))
+    check(S(W, "weigh_label") == "Weigh..." and S(W, "can_tare") == 1, "bridge buttons")
+
+    W.handlers.weigh()
+    check(W.opened[#W.opened] == "lanetag__scale", "scale screen opened")
+    check(calls[1] and calls[1].hold == 15 and calls[1].action == nil, "poll holds the auto-send")
+    check(S(W, "sc_title") == "SUNLU PLA Grass Green (#50)", "title: " .. S(W, "sc_title"))
+    check(S(W, "sc_grams") == "765 g" and S(W, "sc_ready") == 1 and S(W, "sc_tare") == 1, "ready to save")
+    check(S(W, "sc_weights") == "Empty spool 221 g   Full 1000 g   Left 544 g", "weights: " .. S(W, "sc_weights"))
+
+    W.handlers.sc_empty()
+    check(calls[#calls].action == "empty" and calls[#calls].hold == 15, "save empty sent")
+    check(S(W, "sc_ready") == 0 and S(W, "sc_msg") == "Save as empty spool...", "busy: " .. S(W, "sc_msg"))
+    local n = #calls
+    W.handlers.sc_full()
+    check(#calls == n, "no second command while one runs")
+    action.state = "done"
+    W.timers[#W.timers].fn()
+    check(W.toasts[#W.toasts] == "success: Save as empty spool: done", "done toast: " .. tostring(W.toasts[#W.toasts]))
+    check(S(W, "sc_ready") == 1, "ready again")
+    W.handlers.sc_full()
+    action.state, action.message = "failed", "Spoolman: no empty spool weight"
+    W.timers[#W.timers].fn()
+    check(W.toasts[#W.toasts] == "error: Save as full spool: Spoolman: no empty spool weight", "failed toast")
+    W.handlers.sc_tare()
+    check(calls[#calls].action == "tare", "zero")
+    W.handlers.sc_close()
+    check(not W.last_overlay.is_open(), "scale screen closed")
+
+    local slot = { unit = 0, slot = 0, label = "Lane 1", spool_id = 50, material = "PLA" }
+    check(W.handlers.can_weigh_here(slot) == true, "slot weigh through the bridge")
+    W.handlers.weigh_here(slot)
+    check(S(W, "task_weigh") == 1 and S(W, "task_grams") == "765 g" and S(W, "task_send") == 1,
+        "slot weigh grams: " .. S(W, "task_grams"))
+    W.handlers.task_tare()
+    check(calls[#calls - 1].action == "tare" and calls[#calls].action == nil, "task zero through the bridge, then a poll")
+    W.handlers.task_send()
+    check(S(W, "task_state") == 1, "saved: " .. S(W, "task_msg"))
+end
+
 -- 3. Nothing found
 do
     print("-- none")

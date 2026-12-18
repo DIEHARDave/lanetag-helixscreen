@@ -26,13 +26,18 @@ It works with either of these:
   - **Read again**, **Cancel**, and **Pick a slot** (opens the lane picker for the last tag)
   - with LaneTag for Klipper: **Add to Spoolman** for a tag that has no spool yet, **QR label** (read a spool label with the printer camera), and **Pause / Resume**
   - with a Station Wi-Fi: **Send again**, and the scale (weight, **Zero**, **Send weight**)
+  - with a LaneTag Bridge with a scale (LaneTag for Klipper 0.15 or newer): the weight, **Zero**, and **Weigh...**, which opens the scale screen for the last scanned spool:
+    - **Empty spool**: the weight on the scale is the empty spool's weight, saved on the spool in Spoolman, and on its filament when that has none.
+    - **Full spool**: a new full spool; the weight less the empty spool is its starting filament weight, none used yet (and the filament's weight when that has none). Needs the empty spool weight first.
+    - **Save weight now**: the spool as it is now; Spoolman works out what is left.
+    - While the screen is open, LaneTag for Klipper sends no weight on its own. Calibrating a load cell and setting up the bridge's scale are on LaneTag for Klipper's scale page (`http://<printer>/server/lanetag/scale`).
 - **In the menu of a filament slot** (tap the spool in the filament screen), under LaneTag:
   - **Send last tag here.** It appears once a tag has been scanned.
   - **Scan a spool for this slot** (empty slots). The screen waits up to 60 seconds; the next tag you scan goes straight to this slot, without the lane picker.
   - **Write tag.** Writes the slot's spool to a blank or OpenSpool/OpenPrintTag tag: hold the tag to the reader. With a Spoolman spool it writes that spool; without one, the slot's material, color and brand. Bambu, Creality and other vendor tags, and locked tags, are refused, and the screen waits for another tag. A refused NTAG that holds another vendor's data (Elegoo, Anycubic, ...) gets an **Overwrite** button: it writes over that data, which is lost. It needs LaneTag for Klipper or LaneTag Station Wi-Fi with force support; MIFARE Classic tags (Bambu, Creality) are never written.
     - NTAG tags always get OpenSpool. **Tag format to write** in the settings picks OpenPrintTag for ISO 15693 tags (ICODE SLIX2), which needs a reader that reads them (PN5180, ACR1552U; not the PN532 or ACR122U).
     - A Station Wi-Fi writes only Spoolman spools.
-  - **Weigh on scale** (slots with a Spoolman spool, and a Station Wi-Fi with a scale). An empty slot offers it for the spool this screen last sent there, so you can weigh a spool before loading it; **Scan a spool for this slot** also offers it once the scan is assigned. Put the whole spool on the station's scale; once the weight settles, **Save to Spoolman** stores it as the spool's measured weight. **Zero** tares the scale.
+  - **Weigh on scale** (slots with a Spoolman spool, and a Station Wi-Fi with a scale or a LaneTag Bridge with one). An empty slot offers it for the spool this screen last sent there, so you can weigh a spool before loading it; **Scan a spool for this slot** also offers it once the scan is assigned. Put the whole spool on the scale; once the weight settles, **Save to Spoolman** stores it as the spool's measured weight. **Zero** tares the scale.
 - **Pressure advance** card on the LaneTag page (Snapmaker U1 and Creator 5 with LaneTag for Klipper's `NFC_PA_CALIBRATE`): **Measure missing** measures every head whose spool has no stored value, **Measure all again** every head with a Spoolman spool, **Head 1** to **Head 4** that head again. After you confirm, the printer measures at the purge position, nothing on the bed, and saves each value in Spoolman. The card shows how far it is; the buttons hide while it runs. (Not in the slot menu: HelixScreen allows a plugin four slot menu items.)
 - **"Read the tag again"** on the tile's gear menu in home edit mode.
 - **Slot spools kept across a reboot (Z-Mod, Creator 5).** With **Keep Spool Info on Eject** off, HelixScreen drops a slot's spool the moment the slot reads empty. The Creator 5's IFS reads its slots empty for a few seconds after Klipper starts, so after a reboot only the loaded slot kept its Spoolman spool. Z-Mod keeps each slot's spool (`afc_spool_lane<n>`) until the slot stays empty for 30 seconds or takes other filament. Every 15 seconds the plugin gives a slot that holds filament its Z-Mod spool back when HelixScreen's record has none. HelixScreen then fills in the rest from Spoolman. **Give a slot back its Z-Mod spool** in the plugin settings turns it off. This is a stopgap until HelixScreen waits out such a blink itself.
@@ -138,7 +143,8 @@ In **Settings > Plugins > LaneTag-Helix**:
 | Scan for this slot | the next scan runs `NFC_ASSIGN` for the slot | the next scan runs `POST /api/assign` |
 | Measure pressure advance | `NFC_PA_CALIBRATE HEAD=<n>\|ALL MISSING=0\|1 BACKGROUND=1`, progress from status `lanetag_klipper.pressure_advance.calibration` | not offered |
 | Slot spool restore (Z-Mod) | every 15 s: Klipper `zmod_color.slots[].hasFilament` and `save_variables` `afc_spool_lane<n>`; a Moonraker `lane_data` record without `spool_id` gets it (`server.database.post_item`) | not offered |
-| Weigh on scale | the station's scale (`GET /api/status`, `POST /api/scale {tare}`), then Moonraker `server.spoolman.proxy` `PUT /v1/spool/<id>/measure` | the same |
+| Weigh on scale | a LaneTag Bridge's scale (`printer.lanetag_klipper.scale` with `hold`, `action: tare`), else the station's (`GET /api/status`, `POST /api/scale {tare}`); then Moonraker `server.spoolman.proxy` `PUT /v1/spool/<id>/measure` | the station's scale, then the same |
+| Scale screen | `printer.lanetag_klipper.scale` every second with `hold: 15`; buttons send `action: tare / empty / full / current` and follow its `action` state | not offered |
 
 ### HelixScreen with LaneTag built in
 
