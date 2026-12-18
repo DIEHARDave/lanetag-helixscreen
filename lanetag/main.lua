@@ -1103,8 +1103,17 @@ local function scale_show(v)
     local sc = type(v.scale) == "table" and v.scale or nil
     local last = type(v.last) == "table" and v.last or nil
     local spool_id = last and last.spool_id
+    -- LaneTag for Klipper without Spoolman: local spools (string ids), and
+    -- local_new for a tag whose first saved weight adds one.
+    local is_local = last and last.tracker == "lanetag"
+    local local_new = last and last.local_new == true
     if last then
-        s_sc_title:set(trim(last.title) .. (spool_id and (" (#" .. tostring(math.tointeger(spool_id) or spool_id) .. ")") or ""))
+        local ref = ""
+        if spool_id then
+            ref = is_local and (" (local spool " .. tostring(spool_id) .. ")")
+                or (" (#" .. tostring(math.tointeger(spool_id) or spool_id) .. ")")
+        end
+        s_sc_title:set(trim(last.title) .. ref)
     else
         s_sc_title:set("No spool scanned yet")
     end
@@ -1131,6 +1140,8 @@ local function scale_show(v)
         msg = "The scale is not calibrated (LaneTag scale page)"
     elseif not last then
         msg = "Scan the spool's tag, then put it on the scale"
+    elseif not spool_id and local_new then
+        msg = "No Spoolman: the first weight you save keeps this spool on the printer"
     elseif not spool_id then
         msg = "This spool is not in Spoolman: add it first"
     elseif not sc.settled or not sc.grams then
@@ -1157,7 +1168,7 @@ local function scale_show(v)
     s_sc_msg:set(msg)
     local connected = sc ~= nil and sc.state == "connected"
     s_sc_tare:set(connected and not busy and 1 or 0)
-    s_sc_ready:set(connected and not busy and spool_id ~= nil and sc.settled == true
+    s_sc_ready:set(connected and not busy and (spool_id ~= nil or local_new) and sc.settled == true
         and sc.grams ~= nil and 1 or 0)
 end
 
