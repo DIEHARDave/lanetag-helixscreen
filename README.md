@@ -26,7 +26,7 @@ It works with either of these:
   - **Read again**, **Cancel**, and **Pick a slot** (opens the lane picker for the last tag)
   - with LaneTag for Klipper: **Add to Spoolman** for a tag that has no spool yet, **QR label** (read a spool label with the printer camera), and **Pause / Resume**
   - with a Station Wi-Fi: **Send again**, and the scale (weight, **Zero**, **Send weight**)
-  - with a LaneTag Bridge with a scale (LaneTag for Klipper 0.15 or newer): the weight, **Zero**, and **Weigh...**, which opens the scale screen for the last scanned spool:
+  - with a LaneTag Bridge with a scale (LaneTag for Klipper 0.15 or newer): the weight, **Zero**, and **Weigh...**, which opens the scale screen for the spool to weigh (the last scanned, or one picked by lane on LaneTag for Klipper's scale page):
     - **Empty spool**: the weight on the scale is the empty spool's weight, saved on the spool in Spoolman, and on its filament when that has none.
     - **Full spool**: a new full spool; the weight less the empty spool is its starting filament weight, none used yet (and the filament's weight when that has none). Needs the empty spool weight first.
     - **Save weight now**: the spool as it is now; Spoolman works out what is left.
@@ -54,6 +54,12 @@ The swatch uses the nearest of 25 fixed colors, because HelixScreen plugins cann
 | Tap a spool in HelixScreen's filament panel... | ...and its menu has a LaneTag column |
 | ![Snapmaker U1 home screen with the LaneTag tile](docs/screenshots/u1-home.png) | |
 | On a Snapmaker U1: the tile shows the spool its toolhead reader just read | |
+| ![The LaneTag page with a LaneTag Bridge's scale](docs/screenshots/scale-card.png) | ![The scale screen](docs/screenshots/scale-screen.png) |
+| With a LaneTag Bridge's scale: the weight, **Zero** and **Weigh...** | **Weigh...** opens the scale screen: the spool's empty, full and left weights in Spoolman |
+| ![A full spool saved from the scale screen](docs/screenshots/scale-saved.png) | ![A slot's menu with Weigh on scale](docs/screenshots/slot-menu-weigh.png) |
+| **Full spool** saved: the toast says what went to Spoolman | **Weigh on scale** in a lane's menu weighs that lane's spool |
+| ![LaneTag-Helix settings](docs/screenshots/settings-1.png) | ![More LaneTag-Helix settings](docs/screenshots/settings-2.png) |
+| Settings > Plugins > LaneTag-Helix: source, Station Wi-Fi address... | ...notices, the lane picker, tag format to write |
 
 ## Requirements
 
