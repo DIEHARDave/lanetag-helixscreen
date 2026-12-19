@@ -135,6 +135,10 @@
                 <lv_label name="lanetag__btn_qr_label"
                           bind_text="lanetag__qr_label" style_text_font="#font_small" style_text_color="#text"/>
               </lv_button>
+              <lv_button name="lanetag__btn_ports" width="content" height="content" style_pad_all="#space_xs">
+                <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__ports"/>
+                <lv_label text="Reader port" style_text_font="#font_small" style_text_color="#text"/>
+              </lv_button>
               <lv_button name="lanetag__btn_enable" width="content" height="content" style_pad_all="#space_xs">
                 <event_cb trigger="clicked" callback="plugin_event" user_data="lanetag__toggle_enabled"/>
                 <lv_label name="lanetag__btn_enable_label"

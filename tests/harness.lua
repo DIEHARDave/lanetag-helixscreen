@@ -951,6 +951,55 @@ do
     check(S(W, "task_state") == 1, "saved: " .. S(W, "task_msg"))
 end
 
+-- 2f. Reader port: the picker lists LaneTag for Klipper's USB ports, a tap
+--     tries that port only, and the outcome comes back as a toast.
+do
+    print("-- reader port")
+    local calls = {}
+    local find = nil
+    local W = new_world({
+        objects = { "lane_tags lanetag_klipper", "lanetag_klipper" },
+        snapshot = {
+            ["lane_tags lanetag_klipper"] = { version = "0.15.0" },
+            lanetag_klipper = { enabled = true, reader = "", state = "searching", error = "",
+                                pending = false, qr_scanning = false, last = nil, screen = "" },
+        },
+        call = function(method, params)
+            if method == "printer.lanetag_klipper.ports" then
+                table.insert(calls, params)
+                if params.port then
+                    find = { id = 1, port = params.port, role = params.role, state = "queued", message = "" }
+                end
+                return { result = {
+                    ports = {
+                        { path = "/dev/ttyUSB0", stable = "/dev/serial/by-id/usb-1a86", vid = "1a86", pid = "7523",
+                          product = "USB Serial", auto = false, in_use = false, excluded = false },
+                        { path = "/dev/ttyACM9", stable = "/dev/ttyACM9", vid = "1d50", pid = "614e",
+                          product = "rp2040", auto = false, in_use = true, excluded = true },
+                    },
+                    reader = { device = "", source = "", state = "searching" },
+                    scale = { device = "", source = "" },
+                    find = find, printing = false } }
+            end
+            return nil, "unexpected " .. method
+        end,
+    })
+    load_plugin()
+    W.handlers.ports()
+    check(W.opened[#W.opened] == "lanetag__picker", "port picker opened")
+    check(S(W, "l1_show") == 1 and S(W, "l1_label") == "USB Serial", "free port listed: " .. S(W, "l1_label"))
+    check(S(W, "l2_show") == 0, "MCU port not offered")
+    W.handlers.lane("1")
+    check(calls[#calls].port == "/dev/ttyUSB0" and calls[#calls].role == "reader", "tries that port")
+    find.state, find.message = "done", "PN532 v1.6 on /dev/ttyUSB0, kept as /dev/serial/by-id/usb-1a86"
+    W.timers[#W.timers].fn()
+    check(W.toasts[#W.toasts] == "success: Reader: PN532 v1.6 on /dev/ttyUSB0, kept as /dev/serial/by-id/usb-1a86",
+        "kept toast: " .. tostring(W.toasts[#W.toasts]))
+    W.handlers.ports()
+    W.handlers.pick_cancel()
+    check(not W.last_overlay.is_open(), "port picker closed without a cancel")
+end
+
 -- 3. Nothing found
 do
     print("-- none")

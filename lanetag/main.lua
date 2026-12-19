@@ -688,6 +688,10 @@ end
 local picker = nil       -- overlay handle while open
 local picker_slots = {}  -- card k -> the source's slot number
 local picker_labels = {}
+-- The same cards list USB ports for "Reader port" (LaneTag for Klipper
+-- 0.15+): card k -> port path. Nil while the picker shows lanes.
+local picker_ports = nil
+local try_port           -- defined with the handlers, below
 local cancel_scan        -- defined with the handlers, below
 
 local function fill_picker(slots, hint, can_spool)
@@ -732,6 +736,7 @@ end
 local function close_picker()
     if picker_open() then picker.close() end
     picker = nil
+    picker_ports = nil
 end
 
 local function load_slots()
@@ -968,6 +973,12 @@ helix.ui.on("open", function() open_page() end)
 -- Card k of the lane picker
 helix.ui.on("lane", function(arg)
     local k = tonumber(arg)
+    if picker_ports then
+        local port = k and picker_ports[k]
+        close_picker()
+        if port then try_port(port) end
+        return
+    end
     local slot = k and picker_slots[k]
     if not slot then return end
     local label = picker_labels[k] or ("slot " .. slot)
@@ -984,8 +995,9 @@ helix.ui.on("lane", function(arg)
 end)
 
 helix.ui.on("pick_cancel", function()
+    local ports = picker_ports
     close_picker()
-    cancel_scan()
+    if not ports then cancel_scan() end
 end)
 
 helix.ui.on("rescan", function()
@@ -1047,6 +1059,82 @@ helix.ui.on("qr", function()
     elseif gcode("NFC_QR_SCAN") then
         helix.ui.toast("Hold the spool label up to the camera", "info")
     end
+end)
+
+-- Reader port: LaneTag for Klipper only opens readers that say what they
+-- are by itself; a reader on a USB-serial chip is picked once here (README
+-- "Reader port"). Only the picked port is tried, and kept.
+local port_timer = nil
+
+local function ports_call(params)
+    local res, err = helix.moonraker.call("printer.lanetag_klipper.ports", params or {})
+    if type(res) == "table" and type(res.result) == "table" then res = res.result end
+    if type(res) ~= "table" then return nil, trim(err ~= nil and tostring(err) or "no answer") end
+    return res
+end
+
+try_port = function(port)
+    local res, err = ports_call({ port = port, role = "reader" })
+    if not res then
+        helix.ui.toast("Reader port: " .. tostring(err), "error")
+        return
+    end
+    local id = type(res.find) == "table" and res.find.id
+    helix.ui.toast("Trying " .. port .. " ...", "info")
+    if port_timer then port_timer:cancel() end
+    local tries = 0
+    port_timer = helix.timer.every(1000, function()
+        tries = tries + 1
+        local now = ports_call({})
+        local find = now and now.find
+        if type(find) == "table" and find.id == id and (find.state == "done" or find.state == "failed") then
+            port_timer:cancel()
+            port_timer = nil
+            helix.ui.toast(find.state == "done" and ("Reader: " .. trim(find.message))
+                           or ("Nothing found: " .. trim(find.message)), find.state == "done" and "success" or "error")
+        elseif tries >= 30 then
+            port_timer:cancel()
+            port_timer = nil
+        end
+    end)
+end
+
+local function port_note(p)
+    if p.role then return "the " .. p.role end
+    if p.in_use then return "in use" end
+    if p.auto then return "found by itself" end
+    return ""
+end
+
+helix.ui.on("ports", function()
+    if mode ~= MODE_PRINTER then return end
+    local res, err = ports_call({})
+    if not res then
+        helix.ui.toast("Reader port needs LaneTag for Klipper 0.15 or later (" .. tostring(err) .. ")", "error")
+        return
+    end
+    if type(res.reader) == "table" and res.reader.source == "config" then
+        helix.ui.toast("The reader's port is set in the config (device:)", "info")
+        return
+    end
+    local slots, ports = {}, {}
+    for _, p in ipairs(res.ports or {}) do
+        if type(p) == "table" and not p.excluded and (not p.in_use or p.role == "reader")
+                and p.role ~= "scale" and #slots < MAX_LANES then
+            local name = trim(p.product) ~= "" and trim(p.product) or (tostring(p.vid) .. ":" .. tostring(p.pid))
+            local note = port_note(p)
+            slots[#slots + 1] = { slot = #slots + 1, label = name, loaded = true,
+                                  material = tostring(p.path) .. (note ~= "" and (" - " .. note) or "") }
+            ports[#slots] = p.path
+        end
+    end
+    close_picker()
+    fill_picker(slots, #slots > 0 and "Pick the reader's USB port: only that port is tried, and kept"
+                or "No free USB serial ports", false)
+    picker_ports = ports
+    picker = helix.ui.overlay("lanetag__picker", {
+        on_close = function() picker = nil; picker_ports = nil end,
+    })
 end)
 
 helix.ui.on("toggle_enabled", function()

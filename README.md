@@ -24,7 +24,7 @@ It works with either of these:
   - where tags come from and the reader state
   - the last tag: name, material, color, Spoolman spool, UID and status
   - **Read again**, **Cancel**, and **Pick a slot** (opens the lane picker for the last tag)
-  - with LaneTag for Klipper: **Add to Spoolman** for a tag that has no spool yet, **QR label** (read a spool label with the printer camera), and **Pause / Resume**
+  - with LaneTag for Klipper: **Add to Spoolman** for a tag that has no spool yet, **QR label** (read a spool label with the printer camera), **Reader port** (pick the USB port of a reader on a USB-serial chip, such as a PN532 on a CH340, once; LaneTag for Klipper 0.15 or later), and **Pause / Resume**
   - with a Station Wi-Fi: **Send again**, and the scale (weight, **Zero**, **Send weight**)
   - with a LaneTag Bridge with a scale (LaneTag for Klipper 0.15 or newer): the weight, **Zero**, and **Weigh...**, which opens the scale screen for the spool to weigh (the last scanned, or one picked by lane on LaneTag for Klipper's scale page):
     - **Empty spool**: the weight on the scale is the empty spool's weight, saved on the spool in Spoolman, and on its filament when that has none.
