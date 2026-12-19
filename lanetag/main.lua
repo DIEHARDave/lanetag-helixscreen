@@ -1193,7 +1193,7 @@ local function scale_show(v)
     local spool_id = last and last.spool_id
     -- LaneTag for Klipper without Spoolman: local spools (string ids), and
     -- local_new for a tag whose first saved weight adds one.
-    local is_local = last and last.tracker == "lanetag"
+    local is_local = last and last.tracker == "local"
     local local_new = last and last.local_new == true
     if last then
         local ref = ""
