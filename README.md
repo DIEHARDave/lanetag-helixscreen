@@ -5,6 +5,10 @@
 
 # LaneTag for HelixScreen
 
+> **Parts:** the printers, boards, readers and other gear that go with this project are listed at [projects.die-hard.net/gear](https://projects.die-hard.net/gear) (Amazon affiliate links).
+
+> **Part of the LaneTag family:** see how the readers, plugins, hub and OrcaSlicer plugin work together at [projects.die-hard.net/lanetag](https://projects.die-hard.net/lanetag).
+
 A [HelixScreen](https://github.com/prestonbrown/helixscreen) plugin that makes the printer's touch screen the screen of your LaneTag reader.
 
 It works with either of these:
@@ -69,21 +73,21 @@ The swatch uses the nearest of 25 fixed colors, because HelixScreen plugins cann
 
 ## Install
 
-LaneTag is a HelixScreen plugin, so Printer Plugins installs and updates it, on every printer. It needs no Zmod plugin, no Software Updates (update manager) entry, no git clone and no SSH.
+LaneTag is a HelixScreen plugin, so Helix Plugins Manager installs and updates it, on every printer. It needs no Zmod plugin, no Software Updates (update manager) entry, no git clone and no SSH.
 
-### From the screen (Printer Plugins)
+### From the screen (Helix Plugins Manager)
 
-1. Install [Printer Plugins for HelixScreen](https://github.com/DIEHARDave/helix-plugin-manager).
-2. Open it, go to the **Community** tab and tap **LaneTag**, then **Install**. It downloads the latest release from GitHub into `config/helixscreen/plugins/lanetag`. Installing **LaneTag for Klipper** there offers LaneTag with it.
+1. Install [Helix Plugins Manager](https://github.com/DIEHARDave/helix-plugin-manager).
+2. Open it, go to the **Get Plugins** tab and tap **LaneTag**, then **Install**. It downloads the latest release from GitHub into `config/helixscreen/plugins/lanetag`. Installing **LaneTag for Klipper** there offers LaneTag with it.
 3. Turn LaneTag on (below).
 
-Needs HelixScreen 1.2 or newer: HelixScreen 1.1.2 crashes on a plugin's request to GitHub, so Printer Plugins doesn't offer the install there. On 1.1, install it by hand.
+Needs HelixScreen 1.2 or newer: HelixScreen 1.1.2 crashes on a plugin's request to GitHub, so Helix Plugins Manager doesn't offer the install there. On 1.1, install it by hand.
 
 The U1 reads a spool with the reader in its toolhead as it loads. There **Scan a spool for this slot** reads that toolhead's reader again, and **Write tag** writes the tag of the spool on that toolhead (LaneTag for Klipper 0.15 or later; turn the spool so its tag faces the reader if it does not answer).
 
 ### By hand (any printer)
 
-Without Printer Plugins, nothing checks for updates: install again to update.
+Without Helix Plugins Manager, nothing checks for updates: install again to update.
 
 **With the script**, over SSH on the printer (as root on Zmod, Kiln OS and the Snapmaker U1; elsewhere as the user Moonraker runs as):
 
@@ -95,20 +99,20 @@ On Zmod, which has no `curl` outside its own root, use `wget -qO- ` in place of 
 
 **Without SSH:** download `lanetag-helixscreen-vX.Y.Z.zip` from the [latest release](https://github.com/DIEHARDave/lanetag-helixscreen/releases/latest), unzip it, and upload the `lanetag` folder to `printer_data/config/helixscreen/plugins/` with the Mainsail or Fluidd file manager.
 
-Install Printer Plugins later and its HelixScreen tab finds this copy and updates it.
+Install Helix Plugins Manager later and its HelixScreen tab finds this copy and updates it.
 
 [LaneTag for Klipper](https://github.com/DIEHARDave/lanetag-klipper)'s installers run this script once too, when the printer has HelixScreen.
 
 ### Installed the old way?
 
-Earlier versions also installed as a Zmod or Kiln plugin, a git clone, or with a Snapmaker U1 script. Those installers are gone: move to Printer Plugins. Your LaneTag settings are kept.
+Earlier versions also installed as a Zmod or Kiln plugin, a git clone, or with a Snapmaker U1 script. Those installers are gone: move to Helix Plugins Manager. Your LaneTag settings are kept.
 
 1. Remove the old install:
    - Zmod: `DISABLE_PLUGIN NAME=lanetag-helixscreen`, then delete the `[update_manager lanetag-helixscreen]` section from `mod_data/user.moonraker.conf`, restart Moonraker, and delete `mod_data/plugins/lanetag-helixscreen`.
    - Kiln OS: `DISABLE_PLUGIN NAME=lanetag-helixscreen`, then delete `/data/ad5x/plugins/lanetag-helixscreen`.
    - Snapmaker U1: as root, `bash /home/lava/printer_data/lanetag-helixscreen/uninstall.sh`, then delete that folder.
    - Other Klipper printers: `~/lanetag-helixscreen/uninstall.sh`, then delete `~/lanetag-helixscreen`.
-2. Install it from Printer Plugins' Community tab (above).
+2. Install it from Helix Plugins Manager's Get Plugins tab (above).
 
 ### Then, on the screen
 
@@ -122,7 +126,7 @@ The screen picks the plugin up by itself (no restart) and shows a notice.
 
 ### Updates
 
-Printer Plugins' **HelixScreen** tab shows new versions and installs them; it also checks on a schedule, and can install them by itself (never during a print). The screen loads the new version within a minute or two.
+Helix Plugins Manager's **HelixScreen** tab shows new versions and installs them; it also checks on a schedule, and can install them by itself (never during a print). The screen loads the new version within a minute or two.
 
 An update that asks for a new permission turns the plugin off until you allow it in **Settings > Plugins**; on some HelixScreen versions it starts only after the screen restarts.
 
